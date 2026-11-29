@@ -116,6 +116,7 @@ export interface Message {
   name: string | null;
   meta: ToolMeta | null;
   tokenUsage?: TokenUsage | null;
+  modelCall?: number | null;
   createdAt: number;
 }
 
@@ -146,6 +147,7 @@ export type RunEvent =
   | { type: "runStarted"; runId: string }
   | { type: "sessionTitleUpdated"; sessionId: string; title: string }
   | { type: "turnStarted"; turn: number }
+  | { type: "modelCallStarted"; call: number }
   | { type: "textDelta"; delta: string }
   | { type: "reasoningDelta"; delta: string }
   | {
@@ -155,9 +157,10 @@ export type RunEvent =
       reasoning: string;
       toolCalls: ToolCall[];
       tokenUsage: TokenUsage | null;
+      modelCall: number;
       createdAt: number;
     }
-  | { type: "skillLoaded"; id: string; name: string; tokenUsage: TokenUsage | null; createdAt: number }
+  | { type: "skillLoaded"; id: string; name: string; tokenUsage: TokenUsage | null; modelCall: number; createdAt: number }
   | {
       type: "toolPreparing";
       toolCallId: string;

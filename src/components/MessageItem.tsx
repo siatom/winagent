@@ -46,7 +46,7 @@ function TypingDots() {
   );
 }
 
-export function StreamingMessage({ text, reasoning, grouped = false }: { text: string; reasoning: string; grouped?: boolean }) {
+export function StreamingMessage({ text, reasoning, modelCall, grouped = false }: { text: string; reasoning: string; modelCall: number; grouped?: boolean }) {
   const { t } = useTranslation();
   return (
     <div className={grouped ? "min-w-0" : "animate-fade-up flex gap-3"}>
@@ -56,6 +56,7 @@ export function StreamingMessage({ text, reasoning, grouped = false }: { text: s
           <div className="mb-1 flex items-center gap-2 text-[11.5px] text-dim">
             <span className="font-medium text-fg">WinAgent</span>
             <span>{t("正在处理")}</span>
+            {modelCall > 0 && <span>{t("模型调用次数", { count: modelCall })}</span>}
           </div>
         )}
         {reasoning && <ReasoningBlock text={reasoning} live />}

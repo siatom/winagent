@@ -47,6 +47,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const streaming = useApp((s) => s.streaming);
   const streamText = useApp((s) => s.streamText);
   const streamReasoning = useApp((s) => s.streamReasoning);
+  const streamModelCall = useApp((s) => s.streamModelCall);
   const pendingTools = useApp((s) => s.pendingTools);
   const send = useApp((s) => s.send);
   const providers = useApp((s) => s.providers);
@@ -128,6 +129,9 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                   completionTokens: total.completionTokens + (message.tokenUsage?.completionTokens ?? 0),
                   totalTokens: total.totalTokens + (message.tokenUsage?.totalTokens ?? 0),
                 }), { promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+                const modelCalls = isCurrent && streaming
+                  ? streamModelCall
+                  : Math.max(0, ...interaction.replies.map((message) => message.modelCall ?? 0));
                 return (
                   <div key={interaction.user?.id ?? interaction.replies[0]?.id ?? index} className="space-y-3">
                     {interaction.user && <MessageItem message={interaction.user} />}
@@ -138,6 +142,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                           <div className="flex items-center gap-2 text-[11.5px] text-dim">
                             <span className="font-medium text-fg">WinAgent</span>
                             <span>{firstReply ? formatTime(firstReply.createdAt) : t("正在处理")}</span>
+                            {modelCalls > 0 && <span>{t("模型调用次数", { count: modelCalls })}</span>}
                           </div>
                           {interaction.replies.map((message) => (
                             <MessageItem key={message.id} message={message} grouped />
@@ -145,7 +150,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                           {isCurrent && pending.map((tool) => (
                             <ToolCard key={tool.toolCallId} name={tool.name} pending={tool} />
                           ))}
-                          {isCurrent && streaming && <StreamingMessage text={streamText} reasoning={streamReasoning} grouped />}
+                          {isCurrent && streaming && <StreamingMessage text={streamText} reasoning={streamReasoning} modelCall={streamModelCall} grouped />}
                           {totalUsage.totalTokens > 0 && (
                             <div className="flex justify-end border-t border-line/50 pt-2">
                               <TokenUsageControl usage={totalUsage} summary />

@@ -95,6 +95,8 @@ pub struct MessageDto {
     pub meta: Option<Value>,
     #[serde(default)]
     pub token_usage: Option<Value>,
+    #[serde(default)]
+    pub model_call: Option<u32>,
     pub created_at: i64,
 }
 
@@ -409,6 +411,7 @@ impl Db {
             let meta: Option<Value> = r.get::<_, Option<String>>(8)?
                 .and_then(|raw| serde_json::from_str(&raw).ok());
             let token_usage = meta.as_ref().and_then(|value| value.get("tokenUsage").cloned());
+            let model_call = meta.as_ref().and_then(|value| value.get("modelCall").and_then(Value::as_u64)).map(|value| value as u32);
             Ok(MessageDto {
                 id: r.get(0)?,
                 session_id: r.get(1)?,
@@ -420,6 +423,7 @@ impl Db {
                 name: r.get(7)?,
                 meta,
                 token_usage,
+                model_call,
                 created_at: r.get(9)?,
             })
         })?;

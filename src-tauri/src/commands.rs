@@ -624,8 +624,8 @@ struct DbSink {
 impl EventSink for DbSink {
     fn emit(&self, event: RunEvent) {
         match &event {
-            RunEvent::SkillLoaded { id, name, token_usage, .. } => {
-                let meta = token_usage.as_ref().map(|usage| json!({ "tokenUsage": usage }).to_string());
+            RunEvent::SkillLoaded { id, name, token_usage, model_call, .. } => {
+                let meta = json!({ "tokenUsage": token_usage, "modelCall": model_call }).to_string();
                 if let Err(e) = self.db.insert_message(
                     id,
                     &self.session_id,
@@ -635,18 +635,18 @@ impl EventSink for DbSink {
                     None,
                     None,
                     None,
-                    meta.as_deref(),
+                    Some(&meta),
                 ) {
                     eprintln!("persist skill event failed: {e}");
                 }
             }
-            RunEvent::AssistantMessage { id, content, reasoning, tool_calls, token_usage, .. } => {
+            RunEvent::AssistantMessage { id, content, reasoning, tool_calls, token_usage, model_call, .. } => {
                 let calls = if tool_calls.is_empty() {
                     None
                 } else {
                     Some(serde_json::to_string(tool_calls).unwrap_or_else(|_| "[]".into()))
                 };
-                let meta = token_usage.as_ref().map(|usage| json!({ "tokenUsage": usage }).to_string());
+                let meta = json!({ "tokenUsage": token_usage, "modelCall": model_call }).to_string();
                 let reasoning = reasoning.trim();
                 if let Err(e) = self.db.insert_message(
                     id,
@@ -657,7 +657,7 @@ impl EventSink for DbSink {
                     calls.as_deref(),
                     None,
                     None,
-                    meta.as_deref(),
+                    Some(&meta),
                 ) {
                     eprintln!("persist assistant message failed: {e}");
                 }

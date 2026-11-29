@@ -26,11 +26,12 @@ interface SessionState {
   currentRunId: string | null;
   streamText: string;
   streamReasoning: string;
+  streamModelCall: number;
   pendingTools: Record<string, PendingTool>;
   error: string | null;
 }
 
-const emptySession = (): SessionState => ({ messages: [], streaming: false, currentRunId: null, streamText: "", streamReasoning: "", pendingTools: {}, error: null });
+const emptySession = (): SessionState => ({ messages: [], streaming: false, currentRunId: null, streamText: "", streamReasoning: "", streamModelCall: 0, pendingTools: {}, error: null });
 
 interface AppStore {
   sessionStates: Record<string, SessionState>;
@@ -46,6 +47,7 @@ interface AppStore {
   currentRunId: string | null;
   streamText: string;
   streamReasoning: string;
+  streamModelCall: number;
   pendingTools: Record<string, PendingTool>;
   approvals: ApprovalRequest[];
   error: string | null;
@@ -102,6 +104,7 @@ export const useApp = create<AppStore>((set, get) => ({
   currentRunId: null,
   streamText: "",
   streamReasoning: "",
+  streamModelCall: 0,
   pendingTools: {},
   approvals: [],
   error: null,
@@ -254,7 +257,7 @@ export const useApp = create<AppStore>((set, get) => ({
       }
     }
     update({
-      streaming: true, streamText: "", streamReasoning: "", pendingTools: {}, error: null,
+      streaming: true, streamText: "", streamReasoning: "", streamModelCall: 0, pendingTools: {}, error: null,
       messages: [...(get().sessionStates[runSession]?.messages ?? get().messages), {
         id: `local-${crypto.randomUUID()}`, sessionId: runSession, role: "user", content: text,
         reasoning: null, toolCalls: null, toolCallId: null, name: null, meta: null, createdAt: Date.now(),
@@ -347,6 +350,9 @@ export const useApp = create<AppStore>((set, get) => ({
       case "reasoningDelta":
         update((s) => ({ streamReasoning: s.streamReasoning + event.delta }));
         break;
+      case "modelCallStarted":
+        update({ streamModelCall: event.call });
+        break;
       case "assistantMessage":
         {
           update((s) => ({
@@ -362,6 +368,7 @@ export const useApp = create<AppStore>((set, get) => ({
                 reasoning: event.reasoning || null,
                 toolCalls: event.toolCalls,
                 tokenUsage: event.tokenUsage,
+                modelCall: event.modelCall,
                 toolCallId: null,
                 name: null,
                 meta: null,
@@ -385,6 +392,7 @@ export const useApp = create<AppStore>((set, get) => ({
               reasoning: null,
               toolCalls: null,
               tokenUsage: event.tokenUsage,
+              modelCall: event.modelCall,
               toolCallId: null,
               name: null,
               meta: null,
