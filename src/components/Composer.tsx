@@ -20,6 +20,10 @@ export function Composer({ onOpenSettings }: { onOpenSettings: () => void }) {
   const setValue = (text: string) => setDrafts((s) => ({ ...s, [activeId ?? ""]: text }));
   const ref = useRef<HTMLTextAreaElement>(null);
 
+  useEffect(() => {
+    ref.current?.focus();
+  }, [activeId]);
+
   const session = sessions.find((s) => s.id === activeId);
   const provider =
     providers.find((p) => p.id === session?.providerId) ??
