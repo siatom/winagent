@@ -84,7 +84,7 @@ cargo test -p agent-core -p win-tools
 
 ## 项目结构
 
-- `crates/agent-core/`：模型 API 客户端、流式响应、工具循环、审批与上下文裁剪。
+- `crates/agent-core/`：模型 API 客户端、流式响应、工具循环、审批与上下文管理（按完整轮次裁剪，超预算时压缩较早对话）。
 - `crates/win-tools/`：PowerShell 执行器、Windows 工具与风险分类。
 - `src-tauri/`：Tauri 外壳、SQLite、凭据、审批 broker 和 IPC。
 - `src/`：React 19、TypeScript 和 Tailwind CSS 4 界面。

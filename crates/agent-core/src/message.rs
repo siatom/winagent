@@ -140,38 +140,64 @@ pub fn sanitize_history(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
     result
 }
 
-/// Drop the oldest conversation groups until the estimated size fits the budget.
-pub fn trim_to_budget(messages: &mut Vec<ChatMessage>, max_chars: usize) {
-    let size = |m: &ChatMessage| -> usize {
-        match m {
-            ChatMessage::System { content } | ChatMessage::User { content } => content.chars().count(),
-            ChatMessage::Assistant { content, reasoning, tool_calls } => {
-                content.as_deref().unwrap_or("").chars().count()
-                    + reasoning.as_deref().unwrap_or("").chars().count()
-                    + tool_calls.iter().map(|c| c.arguments.chars().count() + c.name.len()).sum::<usize>()
-            }
-            ChatMessage::Tool { content, .. } => content.chars().count(),
-        }
-    };
+/// Estimate input tokens from serialized API messages; intentionally conservative.
+pub fn estimate_tokens(messages: &[ChatMessage]) -> usize {
+    messages.iter().map(|message| {
+        let serialized = message.to_openai().to_string();
+        let ascii = serialized.chars().filter(char::is_ascii).count();
+        let non_ascii = serialized.chars().count() - ascii;
+        ascii.div_ceil(3) + non_ascii * 2 + 8
+    }).sum()
+}
 
-    while messages.len() > 4 {
-        let total: usize = messages.iter().map(size).sum();
-        if total <= max_chars {
-            return;
-        }
-        // Never drop the system prompt.
-        let start = usize::from(matches!(messages.first(), Some(ChatMessage::System { .. })));
-        if start >= messages.len().saturating_sub(1) {
-            return;
-        }
-        messages.remove(start);
-        while start < messages.len() && matches!(messages.get(start), Some(ChatMessage::Tool { .. })) {
-            messages.remove(start);
-        }
-        if messages.len() < 2 {
-            return;
+pub fn estimate_text_tokens(text: &str) -> usize {
+    let ascii = text.chars().filter(char::is_ascii).count();
+    let non_ascii = text.chars().count() - ascii;
+    ascii.div_ceil(3) + non_ascii * 2
+}
+
+/// Drop complete user-turn groups from the oldest end until the estimated
+/// token budget fits. Returns removed messages in chronological order.
+pub fn trim_to_budget(messages: &mut Vec<ChatMessage>, max_tokens: usize) -> Vec<ChatMessage> {
+    let system: Vec<_> = messages.iter().filter(|m| matches!(m, ChatMessage::System { .. })).cloned().collect();
+    let mut groups: Vec<Vec<ChatMessage>> = Vec::new();
+    for message in messages.iter().filter(|m| !matches!(m, ChatMessage::System { .. })) {
+        if matches!(message, ChatMessage::User { .. }) || groups.is_empty() { groups.push(Vec::new()); }
+        groups.last_mut().unwrap().push(message.clone());
+    }
+
+    let mut removed = Vec::new();
+    while groups.len() > 1 {
+        let candidate: Vec<_> = system.iter().cloned().chain(groups.iter().flatten().cloned()).collect();
+        if estimate_tokens(&candidate) <= max_tokens { break; }
+        removed.extend(groups.remove(0));
+    }
+
+    let mut kept: Vec<_> = system.into_iter().chain(groups.into_iter().flatten()).collect();
+    // If one current turn alone is too large, clip text while preserving tool-call structure.
+    while estimate_tokens(&kept) > max_tokens {
+        let largest = kept.iter().enumerate().filter_map(|(i, m)| match m {
+            ChatMessage::User { content } | ChatMessage::Tool { content, .. } => Some((i, content.chars().count())),
+            ChatMessage::Assistant { content: Some(content), .. } => Some((i, content.chars().count())),
+            _ => None,
+        }).max_by_key(|(_, size)| *size);
+        let Some((index, size)) = largest else { break };
+        if size < 32 { break; }
+        match &mut kept[index] {
+            ChatMessage::User { content } | ChatMessage::Tool { content, .. } => *content = truncate_text(content, size / 2),
+            ChatMessage::Assistant { content: Some(content), .. } => *content = truncate_text(content, size / 2),
+            _ => break,
         }
     }
+    *messages = kept;
+    removed
+}
+
+fn truncate_text(text: &str, limit: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= limit { return text.to_string(); }
+    let half = limit / 2;
+    format!("{}\n…[上下文已截断，省略 {} 字符]…\n{}", chars.iter().take(half).collect::<String>(), chars.len() - limit, chars.iter().skip(chars.len() - half).collect::<String>())
 }
 
 #[cfg(test)]
