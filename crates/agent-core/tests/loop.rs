@@ -127,6 +127,8 @@ async fn full_tool_loop() {
         context_budget_tokens: 12_000,
         auto_summarize: true,
         long_term_memory_enabled: false,
+        enabled_tools: win_tools::tool_specs().iter().map(|spec| spec.name.to_string()).collect(),
+        enabled_skills: Vec::new(),
         max_tokens: None,
         cwd: std::env::temp_dir(),
     };
