@@ -93,6 +93,8 @@ pub struct MessageDto {
     pub tool_call_id: Option<String>,
     pub name: Option<String>,
     pub meta: Option<Value>,
+    #[serde(default)]
+    pub token_usage: Option<Value>,
     pub created_at: i64,
 }
 
@@ -404,7 +406,9 @@ impl Db {
         )?;
         let rows = stmt.query_map([session_id], |r| {
             let tool_calls: Option<String> = r.get(5)?;
-            let meta: Option<String> = r.get(8)?;
+            let meta: Option<Value> = r.get::<_, Option<String>>(8)?
+                .and_then(|raw| serde_json::from_str(&raw).ok());
+            let token_usage = meta.as_ref().and_then(|value| value.get("tokenUsage").cloned());
             Ok(MessageDto {
                 id: r.get(0)?,
                 session_id: r.get(1)?,
@@ -414,7 +418,8 @@ impl Db {
                 tool_calls: tool_calls.and_then(|s| serde_json::from_str(&s).ok()),
                 tool_call_id: r.get(6)?,
                 name: r.get(7)?,
-                meta: meta.and_then(|s| serde_json::from_str(&s).ok()),
+                meta,
+                token_usage,
                 created_at: r.get(9)?,
             })
         })?;

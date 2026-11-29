@@ -6,6 +6,12 @@ export interface ToolCall {
   arguments: string;
 }
 
+export interface TokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
 export interface Session {
   id: string;
   title: string;
@@ -40,6 +46,8 @@ export interface UiSettings {
   maxTurns: number;
   temperature: number;
   autoTitle: boolean;
+  showToolCallNotices: boolean;
+  showSkillCallNotices: boolean;
   contextBudgetTokens: number;
   autoSummarize: boolean;
   longTermMemoryEnabled: boolean;
@@ -107,6 +115,7 @@ export interface Message {
   toolCallId: string | null;
   name: string | null;
   meta: ToolMeta | null;
+  tokenUsage?: TokenUsage | null;
   createdAt: number;
 }
 
@@ -145,8 +154,10 @@ export type RunEvent =
       content: string;
       reasoning: string;
       toolCalls: ToolCall[];
+      tokenUsage: TokenUsage | null;
       createdAt: number;
     }
+  | { type: "skillLoaded"; id: string; name: string; tokenUsage: TokenUsage | null; createdAt: number }
   | {
       type: "toolPreparing";
       toolCallId: string;

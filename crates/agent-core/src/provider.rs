@@ -20,6 +20,18 @@ pub struct ChatResult {
     pub reasoning: String,
     pub tool_calls: Vec<ToolCall>,
     pub finish_reason: Option<String>,
+    pub usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    #[serde(default, alias = "prompt_tokens", alias = "input_tokens")]
+    pub prompt_tokens: u64,
+    #[serde(default, alias = "completion_tokens", alias = "output_tokens")]
+    pub completion_tokens: u64,
+    #[serde(default, alias = "total_tokens")]
+    pub total_tokens: u64,
 }
 
 pub struct ChatClient {
@@ -93,6 +105,7 @@ impl ChatClient {
             "model": model,
             "messages": messages.iter().map(|m| m.to_openai()).collect::<Vec<_>>(),
             "stream": true,
+            "stream_options": { "include_usage": true },
         });
         let lowered = model.to_lowercase();
         let reasoning_only = lowered.contains("reasoner")
@@ -205,6 +218,14 @@ fn absorb_chunk(
     calls: &mut BTreeMap<usize, ToolCall>,
     sink: &dyn DeltaSink,
 ) {
+    if let Some(usage) = value.get("usage") {
+        result.usage = serde_json::from_value::<TokenUsage>(usage.clone()).ok().map(|mut usage| {
+            if usage.total_tokens == 0 {
+                usage.total_tokens = usage.prompt_tokens.saturating_add(usage.completion_tokens);
+            }
+            usage
+        });
+    }
     let Some(choice) = value.get("choices").and_then(|c| c.get(0)) else { return };
     let Some(delta) = choice.get("delta") else { return };
 

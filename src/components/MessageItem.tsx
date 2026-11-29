@@ -6,6 +6,9 @@ import { cn, formatTime } from "../lib/utils";
 import { Logo } from "./Logo";
 import { Markdown } from "./Markdown";
 import { ToolCard } from "./ToolCard";
+import { TOOL_LABELS } from "../lib/types";
+import { useApp } from "../store/app";
+import { TokenUsageControl } from "./TokenUsageControl";
 
 export function ReasoningBlock({ text, live }: { text: string; live?: boolean }) {
   const { t } = useTranslation();
@@ -43,16 +46,18 @@ function TypingDots() {
   );
 }
 
-export function StreamingMessage({ text, reasoning }: { text: string; reasoning: string }) {
+export function StreamingMessage({ text, reasoning, grouped = false }: { text: string; reasoning: string; grouped?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="animate-fade-up flex gap-3">
-      <Logo size={22} className="mt-0.5" />
+    <div className={grouped ? "min-w-0" : "animate-fade-up flex gap-3"}>
+      {!grouped && <Logo size={22} className="mt-0.5" />}
       <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-2 text-[11.5px] text-dim">
-          <span className="font-medium text-fg">WinAgent</span>
-          <span>{t("正在处理")}</span>
-        </div>
+        {!grouped && (
+          <div className="mb-1 flex items-center gap-2 text-[11.5px] text-dim">
+            <span className="font-medium text-fg">WinAgent</span>
+            <span>{t("正在处理")}</span>
+          </div>
+        )}
         {reasoning && <ReasoningBlock text={reasoning} live />}
         {text ? <Markdown>{text}</Markdown> : <TypingDots />}
       </div>
@@ -60,8 +65,10 @@ export function StreamingMessage({ text, reasoning }: { text: string; reasoning:
   );
 }
 
-export function MessageItem({ message }: { message: Message }) {
+export function MessageItem({ message, grouped = false }: { message: Message; grouped?: boolean }) {
   const { t } = useTranslation();
+  const showToolCallNotices = useApp((s) => s.settings.showToolCallNotices);
+  const showSkillCallNotices = useApp((s) => s.settings.showSkillCallNotices);
   if (message.role === "user") {
     return (
       <div className="animate-fade-up flex justify-end">
@@ -74,13 +81,48 @@ export function MessageItem({ message }: { message: Message }) {
 
   if (message.role === "tool") {
     return (
-      <div className="pl-[34px]">
+      <div className={grouped ? "" : "pl-[34px]"}>
         <ToolCard name={message.name ?? "tool"} meta={message.meta ?? undefined} />
       </div>
     );
   }
 
   const hasContent = message.content.trim().length > 0;
+
+  const content = (
+    <>
+      {message.reasoning && <ReasoningBlock text={message.reasoning} />}
+      {showToolCallNotices && message.toolCalls && message.toolCalls.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
+          <span>{t("调用工具")}</span>
+          {message.toolCalls.map((call) => (
+            <span key={call.id} className="rounded-md border border-line bg-surface-2 px-2 py-1 font-medium text-fg">
+              {t(TOOL_LABELS[call.name] ?? call.name)}
+            </span>
+          ))}
+        </div>
+      )}
+      {hasContent ? (
+        message.content.startsWith("skill-loaded:") ? (
+          showSkillCallNotices ? (
+            <div className="mb-1 inline-flex items-center gap-1.5 rounded-md border border-accent/20 bg-accent/5 px-2 py-1 text-[12px] text-muted">
+              <span className="font-medium text-accent">{t("已加载技能")}</span>
+              <span>{message.content.slice("skill-loaded:".length)}</span>
+            </div>
+          ) : null
+        ) : <Markdown>{message.content}</Markdown>
+      ) : (!message.toolCalls || message.toolCalls.length === 0) && (
+        <div className="text-[12.5px] text-dim">{t("（正在调用工具…）")}</div>
+      )}
+      {message.tokenUsage && (
+        <div className="flex justify-end">
+          <TokenUsageControl usage={message.tokenUsage} />
+        </div>
+      )}
+    </>
+  );
+
+  if (grouped) return <div className="min-w-0">{content}</div>;
 
   return (
     <div className="animate-fade-up flex gap-3">
@@ -90,12 +132,7 @@ export function MessageItem({ message }: { message: Message }) {
           <span className="font-medium text-fg">WinAgent</span>
           <span>{formatTime(message.createdAt)}</span>
         </div>
-        {message.reasoning && <ReasoningBlock text={message.reasoning} />}
-        {hasContent ? (
-          <Markdown>{message.content}</Markdown>
-        ) : (
-          <div className="text-[12.5px] text-dim">{t("（正在调用工具…）")}</div>
-        )}
+        {content}
       </div>
     </div>
   );

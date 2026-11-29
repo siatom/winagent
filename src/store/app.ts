@@ -86,7 +86,7 @@ function draftSession(providers: Provider[]): Session {
   };
 }
 
-const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.2, autoTitle: true, contextBudgetTokens: 12000, autoSummarize: true, longTermMemoryEnabled: false, memoryRetrievalLimit: 5, enabledTools: ["run_powershell", "process", "env_var", "registry", "system_info"], backupDir: "" };
+const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.2, autoTitle: true, showToolCallNotices: true, showSkillCallNotices: true, contextBudgetTokens: 12000, autoSummarize: true, longTermMemoryEnabled: false, memoryRetrievalLimit: 5, enabledTools: ["run_powershell", "process", "env_var", "registry", "system_info"], backupDir: "" };
 
 export const useApp = create<AppStore>((set, get) => ({
   sessionStates: {},
@@ -361,6 +361,7 @@ export const useApp = create<AppStore>((set, get) => ({
                 content: event.content,
                 reasoning: event.reasoning || null,
                 toolCalls: event.toolCalls,
+                tokenUsage: event.tokenUsage,
                 toolCallId: null,
                 name: null,
                 meta: null,
@@ -369,6 +370,28 @@ export const useApp = create<AppStore>((set, get) => ({
             ],
           }));
         }
+        break;
+      case "skillLoaded":
+        update((s) => ({
+          streamText: "",
+          streamReasoning: "",
+          messages: [
+            ...s.messages,
+            {
+              id: event.id,
+              sessionId: runSession,
+              role: "assistant",
+              content: `skill-loaded:${event.name}`,
+              reasoning: null,
+              toolCalls: null,
+              tokenUsage: event.tokenUsage,
+              toolCallId: null,
+              name: null,
+              meta: null,
+              createdAt: event.createdAt,
+            },
+          ],
+        }));
         break;
       case "toolPreparing":
         {

@@ -58,6 +58,8 @@ pub struct UiSettings {
     pub max_turns: u32,
     pub temperature: f32,
     pub auto_title: bool,
+    pub show_tool_call_notices: bool,
+    pub show_skill_call_notices: bool,
     pub context_budget_tokens: u32,
     pub auto_summarize: bool,
     pub long_term_memory_enabled: bool,
@@ -68,7 +70,7 @@ pub struct UiSettings {
 
 impl Default for UiSettings {
     fn default() -> Self {
-        Self { language: "zh-CN".into(), theme: "dark".into(), max_concurrent_chats: 3, max_turns: 12, temperature: 0.2, auto_title: true, context_budget_tokens: 12_000, auto_summarize: true, long_term_memory_enabled: false, memory_retrieval_limit: 5, enabled_tools: win_tools::tool_specs().iter().map(|spec| spec.name.to_string()).collect(), backup_dir: default_cwd().join("Documents").join("WinAgent").display().to_string() }
+        Self { language: "zh-CN".into(), theme: "dark".into(), max_concurrent_chats: 3, max_turns: 12, temperature: 0.2, auto_title: true, show_tool_call_notices: true, show_skill_call_notices: true, context_budget_tokens: 12_000, auto_summarize: true, long_term_memory_enabled: false, memory_retrieval_limit: 5, enabled_tools: win_tools::tool_specs().iter().map(|spec| spec.name.to_string()).collect(), backup_dir: default_cwd().join("Documents").join("WinAgent").display().to_string() }
     }
 }
 
@@ -622,12 +624,29 @@ struct DbSink {
 impl EventSink for DbSink {
     fn emit(&self, event: RunEvent) {
         match &event {
-            RunEvent::AssistantMessage { id, content, reasoning, tool_calls, .. } => {
+            RunEvent::SkillLoaded { id, name, token_usage, .. } => {
+                let meta = token_usage.as_ref().map(|usage| json!({ "tokenUsage": usage }).to_string());
+                if let Err(e) = self.db.insert_message(
+                    id,
+                    &self.session_id,
+                    "assistant",
+                    &format!("skill-loaded:{}", name),
+                    None,
+                    None,
+                    None,
+                    None,
+                    meta.as_deref(),
+                ) {
+                    eprintln!("persist skill event failed: {e}");
+                }
+            }
+            RunEvent::AssistantMessage { id, content, reasoning, tool_calls, token_usage, .. } => {
                 let calls = if tool_calls.is_empty() {
                     None
                 } else {
                     Some(serde_json::to_string(tool_calls).unwrap_or_else(|_| "[]".into()))
                 };
+                let meta = token_usage.as_ref().map(|usage| json!({ "tokenUsage": usage }).to_string());
                 let reasoning = reasoning.trim();
                 if let Err(e) = self.db.insert_message(
                     id,
@@ -638,7 +657,7 @@ impl EventSink for DbSink {
                     calls.as_deref(),
                     None,
                     None,
-                    None,
+                    meta.as_deref(),
                 ) {
                     eprintln!("persist assistant message failed: {e}");
                 }

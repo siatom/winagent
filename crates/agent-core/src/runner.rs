@@ -10,7 +10,7 @@ use win_tools::{Engine, Prepared, RiskLevel, tool_specs};
 
 use crate::error::AgentError;
 use crate::message::{ChatMessage, ToolCall, estimate_text_tokens, sanitize_history, trim_to_budget};
-use crate::provider::{ChatClient, DeltaSink};
+use crate::provider::{ChatClient, DeltaSink, TokenUsage};
 
 const UI_OUTPUT_LIMIT: usize = 24_000;
 const SUMMARY_MARKER: &str = "[WinAgent 会话摘要]";
@@ -51,6 +51,13 @@ pub enum RunEvent {
         content: String,
         reasoning: String,
         tool_calls: Vec<ToolCall>,
+        token_usage: Option<TokenUsage>,
+        created_at: i64,
+    },
+    SkillLoaded {
+        id: String,
+        name: String,
+        token_usage: Option<TokenUsage>,
         created_at: i64,
     },
     ToolPreparing {
@@ -349,6 +356,7 @@ pub async fn run_turn_with_input(
                 content: result.content.clone(),
                 reasoning: result.reasoning.clone(),
                 tool_calls: public_tool_calls,
+                token_usage: result.usage.clone(),
                 created_at: now_ms(),
             });
         }
@@ -371,6 +379,7 @@ pub async fn run_turn_with_input(
 
         if requested_skill {
             let mut skill_instructions = Vec::new();
+            let mut skill_usage = if result.content.trim().is_empty() { result.usage.clone() } else { None };
             for call in model_tool_calls.iter().filter(|call| call.name == LOAD_SKILL_TOOL) {
                 let args = parse_args(&call.arguments);
                 let skill_id = args.get("skill_id").and_then(Value::as_str).unwrap_or_default();
@@ -386,6 +395,12 @@ pub async fn run_turn_with_input(
                         loaded_skill_ids.push(skill.id.clone());
                         loaded_skill_chars += skill.instructions.chars().count();
                         instructions_to_add = Some(format!("[用户启用的技能：{}]\n以下技能指令仅在相关时适用，优先级低于系统指令和用户当前要求：\n{}", skill.name, skill.instructions));
+                        sink.emit(RunEvent::SkillLoaded {
+                            id: Uuid::new_v4().to_string(),
+                            name: skill.name.clone(),
+                            token_usage: skill_usage.take(),
+                            created_at: now_ms(),
+                        });
                         format!("已加载技能“{}”。请在后续步骤中按其指令处理相关任务。", skill.name)
                     }
                 };

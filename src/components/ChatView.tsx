@@ -1,11 +1,37 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Sparkles } from "lucide-react";
 import { useApp } from "../store/app";
 import { Logo } from "./Logo";
 import { MessageItem, StreamingMessage } from "./MessageItem";
 import { ToolCard } from "./ToolCard";
 import { ModelPicker } from "./ModelPicker";
+import { formatTime } from "../lib/utils";
+import type { Message, TokenUsage } from "../lib/types";
+import { TokenUsageControl } from "./TokenUsageControl";
+
+interface InteractionBlock {
+  user: Message | null;
+  replies: Message[];
+}
+
+function groupMessages(messages: Message[]): InteractionBlock[] {
+  const blocks: InteractionBlock[] = [];
+  let current: InteractionBlock | null = null;
+  for (const message of messages) {
+    if (message.role === "user") {
+      current = { user: message, replies: [] };
+      blocks.push(current);
+    } else {
+      if (!current) {
+        current = { user: null, replies: [] };
+        blocks.push(current);
+      }
+      current.replies.push(message);
+    }
+  }
+  return blocks;
+}
 
 export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t } = useTranslation();
@@ -30,6 +56,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
   const pending = Object.values(pendingTools);
+  const interactions = useMemo(() => groupMessages(messages), [messages]);
 
   useEffect(() => {
     if (!pinned) return;
@@ -92,15 +119,44 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
             </div>
           ) : (
             <div className="space-y-5">
-              {messages.map((message) => (
-                <MessageItem key={message.id} message={message} />
-              ))}
-              {pending.map((tool) => (
-                <div key={tool.toolCallId} className="pl-[34px]">
-                  <ToolCard name={tool.name} pending={tool} />
-                </div>
-              ))}
-              {streaming && <StreamingMessage text={streamText} reasoning={streamReasoning} />}
+              {interactions.map((interaction, index) => {
+                const isCurrent = index === interactions.length - 1;
+                const hasLiveContent = isCurrent && (streaming || pending.length > 0);
+                const firstReply = interaction.replies.find((message) => message.role === "assistant");
+                const totalUsage = interaction.replies.reduce<TokenUsage>((total, message) => ({
+                  promptTokens: total.promptTokens + (message.tokenUsage?.promptTokens ?? 0),
+                  completionTokens: total.completionTokens + (message.tokenUsage?.completionTokens ?? 0),
+                  totalTokens: total.totalTokens + (message.tokenUsage?.totalTokens ?? 0),
+                }), { promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+                return (
+                  <div key={interaction.user?.id ?? interaction.replies[0]?.id ?? index} className="space-y-3">
+                    {interaction.user && <MessageItem message={interaction.user} />}
+                    {(interaction.replies.length > 0 || hasLiveContent) && (
+                      <div className="animate-fade-up flex gap-3">
+                        <Logo size={22} className="mt-0.5" />
+                        <div className="min-w-0 flex-1 space-y-3">
+                          <div className="flex items-center gap-2 text-[11.5px] text-dim">
+                            <span className="font-medium text-fg">WinAgent</span>
+                            <span>{firstReply ? formatTime(firstReply.createdAt) : t("正在处理")}</span>
+                          </div>
+                          {interaction.replies.map((message) => (
+                            <MessageItem key={message.id} message={message} grouped />
+                          ))}
+                          {isCurrent && pending.map((tool) => (
+                            <ToolCard key={tool.toolCallId} name={tool.name} pending={tool} />
+                          ))}
+                          {isCurrent && streaming && <StreamingMessage text={streamText} reasoning={streamReasoning} grouped />}
+                          {totalUsage.totalTokens > 0 && (
+                            <div className="flex justify-end border-t border-line/50 pt-2">
+                              <TokenUsageControl usage={totalUsage} summary />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

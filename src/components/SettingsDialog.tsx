@@ -232,6 +232,10 @@ function ConversationTab() {
         </div>
         <ToggleSetting checked={settings.autoTitle} onChange={(autoTitle) => void update({ autoTitle })}
           title={t("自动生成新会话标题")} description={t("首次成功回复后，使用当前模型生成会话标题。")} />
+        <ToggleSetting checked={settings.showToolCallNotices} onChange={(showToolCallNotices) => void update({ showToolCallNotices })}
+          title={t("显示工具调用提醒")} description={t("在对话中显示助手发起的工具调用。")} />
+        <ToggleSetting checked={settings.showSkillCallNotices} onChange={(showSkillCallNotices) => void update({ showSkillCallNotices })}
+          title={t("显示技能调用提醒")} description={t("在对话中显示已加载的技能。")} />
       </section>
 
       <section className="space-y-4 rounded-[10px] border border-line bg-surface-2/40 p-4">
