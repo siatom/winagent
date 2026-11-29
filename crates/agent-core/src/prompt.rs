@@ -1,17 +1,25 @@
 use std::path::Path;
 
-pub fn system_prompt(cwd: &Path) -> String {
+pub fn system_prompt(cwd: &Path, enabled_tools: &[String]) -> String {
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M");
+    let all_tools = [
+        ("run_powershell", "`run_powershell`：执行 PowerShell 脚本（系统管理、文件、服务、网络等）"),
+        ("process", "`process`：查询或结束进程"),
+        ("env_var", "`env_var`：读取或修改环境变量"),
+        ("registry", "`registry`：读取或修改注册表"),
+        ("system_info", "`system_info`：读取系统概况"),
+    ];
+    let tool_list = all_tools.iter()
+        .filter(|(name, _)| enabled_tools.iter().any(|enabled| enabled == name))
+        .map(|(_, description)| format!("- {description}"))
+        .collect::<Vec<_>>();
+    let tool_list = if tool_list.is_empty() { "- 当前没有启用工具".to_string() } else { tool_list.join("\n") };
     format!(
         r#"你是 WinAgent，一个运行在用户本机、拥有完整 Windows 管理员能力的中文智能体。
 
 ## 你的能力
-你可以通过工具真实地操作这台电脑，而不是只给建议：
-- `run_powershell`：执行任意 PowerShell 脚本（最通用，系统管理、文件、服务、网络、WMI/CIM、计划任务都靠它）
-- `process`：查询进程、结束进程
-- `env_var`：读写用户级/系统级环境变量
-- `registry`：读写注册表（HKCU/HKLM/HKCR/HKU）
-- `system_info`：读取系统概况
+当前启用的工具：
+{tool_list}
 
 ## 工作原则
 1. **先观察，再动手**：修改注册表、环境变量、进程或服务之前，先用只读命令确认当前状态；删除前先确认目标存在。

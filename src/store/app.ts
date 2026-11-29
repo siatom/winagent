@@ -86,7 +86,7 @@ function draftSession(providers: Provider[]): Session {
   };
 }
 
-const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.2, autoTitle: true, contextBudgetTokens: 12000, autoSummarize: true, longTermMemoryEnabled: false, memoryRetrievalLimit: 5, backupDir: "" };
+const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.2, autoTitle: true, contextBudgetTokens: 12000, autoSummarize: true, longTermMemoryEnabled: false, memoryRetrievalLimit: 5, enabledTools: ["run_powershell", "process", "env_var", "registry", "system_info"], backupDir: "" };
 
 export const useApp = create<AppStore>((set, get) => ({
   sessionStates: {},

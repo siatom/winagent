@@ -12,17 +12,19 @@ import {
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
   Trash2,
   X,
+  Wrench,
 } from "lucide-react";
 import { useApp } from "../store/app";
 import { api } from "../lib/ipc";
-import type { MemoryItem, Provider } from "../lib/types";
+import type { MemoryItem, Provider, SkillItem } from "../lib/types";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
 
-type Tab = "models" | "conversation" | "general" | "about";
+type Tab = "models" | "conversation" | "tools" | "skills" | "general" | "about";
 
 const inputClass =
   "h-9 w-full rounded-[8px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-dim focus:border-accent/60";
@@ -46,6 +48,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               [
                 { id: "models", label: t("模型"), icon: Cpu },
                 { id: "conversation", label: t("对话管理"), icon: MessageSquare },
+                { id: "tools", label: t("settings.tools.nav"), icon: Wrench },
+                { id: "skills", label: t("settings.skills.nav"), icon: Sparkles },
                 { id: "general", label: t("通用"), icon: SlidersHorizontal },
                 { id: "about", label: t("关于"), icon: Info },
               ] as const
@@ -69,7 +73,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
               <Dialog.Title className="text-[13.5px] font-medium text-fg">
-                {tab === "models" ? t("模型") : tab === "conversation" ? t("对话管理") : tab === "general" ? t("通用设置") : t("关于")}
+                {tab === "models" ? t("模型") : tab === "conversation" ? t("对话管理") : tab === "tools" ? t("settings.tools.title") : tab === "skills" ? t("settings.skills.title") : tab === "general" ? t("通用设置") : t("关于")}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button className="grid h-7 w-7 place-items-center rounded-md text-dim hover:bg-surface-3 hover:text-fg">
@@ -80,6 +84,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {tab === "models" && <ModelsTab />}
               {tab === "conversation" && <ConversationTab />}
+              {tab === "tools" && <ToolsTab />}
+              {tab === "skills" && <SkillsTab />}
               {tab === "general" && <GeneralTab />}
               {tab === "about" && <AboutTab />}
             </div>
@@ -283,6 +289,205 @@ function ConversationTab() {
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+const toolCopy: Record<string, { name: string; description: string }> = {
+  run_powershell: { name: "settings.tools.runPowerShell.name", description: "settings.tools.runPowerShell.description" },
+  process: { name: "settings.tools.process.name", description: "settings.tools.process.description" },
+  env_var: { name: "settings.tools.environment.name", description: "settings.tools.environment.description" },
+  registry: { name: "settings.tools.registry.name", description: "settings.tools.registry.description" },
+  system_info: { name: "settings.tools.systemInfo.name", description: "settings.tools.systemInfo.description" },
+};
+
+function ToolsTab() {
+  const { t } = useTranslation();
+  const enabledTools = useApp((s) => s.settings.enabledTools);
+  const update = useApp((s) => s.updateSettings);
+  const [tools, setTools] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void api.listTools().then(setTools).catch((e) => setError(String(e)));
+  }, []);
+
+  const toggle = (name: string, enabled: boolean) => {
+    const next = enabled
+      ? [...new Set([...enabledTools, name])]
+      : enabledTools.filter((item) => item !== name);
+    void update({ enabledTools: next });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-fg"><Wrench size={14} className="text-accent" />{t("settings.tools.title")}</div>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-dim">{t("settings.tools.help")}</p>
+      </div>
+      {error && <p className="text-[11px] text-danger">{error}</p>}
+      <div className="space-y-2">
+        {tools.map((tool) => {
+          const copy = toolCopy[tool];
+          if (!copy) return null;
+          const enabled = enabledTools.includes(tool);
+          return (
+            <label key={tool} className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-line bg-surface-2/40 p-3.5 transition-colors hover:border-line-strong">
+              <input type="checkbox" checked={enabled} onChange={(e) => toggle(tool, e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[var(--accent)]" />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-fg">
+                  {t(copy.name)}<code className="rounded bg-surface-3 px-1.5 py-0.5 font-mono text-[10px] text-dim">{tool}</code>
+                </span>
+                <span className="mt-1 block text-[10.5px] leading-relaxed text-dim">{t(copy.description)}</span>
+              </span>
+              <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[9.5px]", enabled ? "bg-ok/10 text-ok" : "bg-surface-3 text-dim")}>
+                {enabled ? t("settings.common.enabled") : t("settings.common.disabled")}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const builtinSkillCopy: Record<string, { name: string; description: string }> = {
+  "builtin-windows-diagnostics": { name: "settings.skills.builtin.diagnostics.name", description: "settings.skills.builtin.diagnostics.description" },
+  "builtin-process-services": { name: "settings.skills.builtin.processServices.name", description: "settings.skills.builtin.processServices.description" },
+  "builtin-environment-path": { name: "settings.skills.builtin.environment.name", description: "settings.skills.builtin.environment.description" },
+  "builtin-registry": { name: "settings.skills.builtin.registry.name", description: "settings.skills.builtin.registry.description" },
+  "builtin-network": { name: "settings.skills.builtin.network.name", description: "settings.skills.builtin.network.description" },
+  "builtin-powershell": { name: "settings.skills.builtin.powerShell.name", description: "settings.skills.builtin.powerShell.description" },
+};
+
+function SkillsTab() {
+  const { t } = useTranslation();
+  const [skills, setSkills] = useState<SkillItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ name: "", description: "", instructions: "", enabled: false });
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const selected = skills.find((skill) => skill.id === selectedId) ?? null;
+  const builtin = selected?.isBuiltin ?? false;
+
+  const refresh = async () => {
+    const items = await api.listSkills();
+    setSkills(items);
+    return items;
+  };
+  useEffect(() => {
+    void refresh().catch((e) => setError(String(e)));
+  }, []);
+
+  const edit = (skill: SkillItem) => {
+    setSelectedId(skill.id);
+    setDraft({ name: skill.name, description: skill.description, instructions: skill.instructions, enabled: skill.enabled });
+    setError(null);
+  };
+  const create = () => {
+    setSelectedId(null);
+    setDraft({ name: "", description: "", instructions: "", enabled: false });
+    setError(null);
+  };
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await api.saveSkill({ ...(selectedId ? { id: selectedId } : {}), ...draft });
+      await refresh();
+      edit(saved);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggle = async (skill: SkillItem) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setSkillEnabled(skill.id, !skill.enabled);
+      const items = await refresh();
+      const updated = items.find((item) => item.id === selectedId);
+      if (updated) setDraft((value) => ({ ...value, enabled: updated.enabled }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!selectedId || !window.confirm(t("settings.skills.deleteConfirm"))) return;
+    setBusy(true);
+    try {
+      await api.deleteSkill(selectedId);
+      await refresh();
+      create();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-fg"><Sparkles size={14} className="text-accent" />{t("settings.skills.title")}</div>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-dim">{t("settings.skills.help")}</p>
+      </div>
+      <div className="grid min-h-[390px] grid-cols-[minmax(180px,0.8fr)_minmax(0,1.2fr)] gap-3 max-sm:grid-cols-1">
+        <div className="min-w-0 rounded-[10px] border border-line bg-surface-2/30 p-2.5">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[10.5px] font-medium text-dim">{t("settings.skills.listTitle", { count: skills.length })}</span>
+            <button onClick={create} className="grid h-7 w-7 place-items-center rounded-md text-accent hover:bg-surface-3" title={t("settings.skills.create")} aria-label={t("settings.skills.create")}><Plus size={14} /></button>
+          </div>
+          <ul className="max-h-[430px] space-y-1 overflow-y-auto">
+            {skills.map((skill) => {
+              const copy = builtinSkillCopy[skill.id];
+              return (
+                <li key={skill.id} className={cn("flex items-start gap-2 rounded-[7px] px-2 py-2", selectedId === skill.id ? "bg-surface-3" : "hover:bg-surface-2")}>
+                  <button onClick={() => edit(skill)} className="min-w-0 flex-1 text-left">
+                    <span className="flex items-center gap-1.5 text-[11px] font-medium text-fg">
+                      <span className="truncate">{copy ? t(copy.name) : skill.name}</span>
+                      {skill.isBuiltin && <span className="shrink-0 rounded bg-accent/10 px-1 py-0.5 text-[8.5px] text-accent">{t("settings.skills.builtinBadge")}</span>}
+                    </span>
+                    <span className="mt-0.5 block line-clamp-2 text-[9.5px] leading-relaxed text-dim">{copy ? t(copy.description) : skill.description}</span>
+                  </button>
+                  <input type="checkbox" checked={skill.enabled} disabled={busy} onChange={() => void toggle(skill)} className="mt-1 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]" aria-label={t(skill.enabled ? "settings.skills.disable" : "settings.skills.enable", { name: copy ? t(copy.name) : skill.name })} />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="min-w-0 space-y-3 rounded-[10px] border border-line bg-surface-2/30 p-3.5">
+        <div className="flex items-center justify-between gap-3">
+            <div className="text-[11.5px] font-medium text-fg">{selected ? t("settings.skills.edit") : t("settings.skills.create")}</div>
+            {selected && <span className="text-[9.5px] text-dim">{t(selected.enabled ? "settings.common.enabled" : "settings.common.disabled")}</span>}
+          </div>
+          {error && <p className="text-[10.5px] text-danger">{error}</p>}
+          <div>
+            <label className={labelClass} htmlFor="skill-name">{t("settings.skills.name")}</label>
+            <input id="skill-name" className={inputClass} maxLength={64} value={draft.name} disabled={builtin} onChange={(e) => setDraft((v) => ({ ...v, name: e.target.value }))} placeholder={t("settings.skills.namePlaceholder")} />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="skill-description">{t("settings.skills.description")}</label>
+            <input id="skill-description" className={inputClass} maxLength={120} value={draft.description} disabled={builtin} onChange={(e) => setDraft((v) => ({ ...v, description: e.target.value }))} placeholder={t("settings.skills.descriptionPlaceholder")} />
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className={labelClass + " mb-0"} htmlFor="skill-instructions">{t("settings.skills.instructions")}</label>
+              {!builtin && <span className="text-[9.5px] text-dim">{draft.instructions.length.toLocaleString()} / 8,000</span>}
+            </div>
+            <textarea id="skill-instructions" className="min-h-[170px] w-full resize-y rounded-[8px] border border-line bg-surface-2 px-2.5 py-2 text-[11px] leading-relaxed text-fg outline-none transition-colors placeholder:text-dim focus:border-accent/60 disabled:opacity-70" maxLength={4000} value={draft.instructions} disabled={builtin} onChange={(e) => setDraft((v) => ({ ...v, instructions: e.target.value }))} placeholder={t("settings.skills.instructionsPlaceholder")} />
+          </div>
+          {!builtin && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {selected ? <Button variant="danger" disabled={busy} onClick={() => void remove()}><Trash2 size={12} />{t("settings.skills.delete")}</Button> : <label className="flex items-center gap-2 text-[10.5px] text-muted"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft((v) => ({ ...v, enabled: e.target.checked }))} className="h-3.5 w-3.5 accent-[var(--accent)]" />{t("settings.skills.enableAfterSave")}</label>}
+              <Button disabled={busy || !draft.name.trim() || !draft.description.trim() || !draft.instructions.trim()} onClick={() => void save()}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}{t("保存")}</Button>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -105,11 +105,33 @@ pub struct MemoryItem {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillItem {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub instructions: String,
+    pub enabled: bool,
+    pub is_builtin: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 pub struct Db {
     conn: Mutex<Connection>,
 }
 
 const MAX_MEMORIES: usize = 500;
+const BUILTIN_SKILLS: &[(&str, &str, &str, &str)] = &[
+    ("builtin-windows-diagnostics", "Windows 系统诊断", "从只读检查开始，整理系统状态与证据，再提出有依据的判断。", "优先使用 system_info 和只读查询收集 Windows 版本、资源占用、磁盘、进程、服务及相关事件信息。先明确检查范围，区分事实与推断；证据不足时继续核实，不要把建议写成已执行结果。诊断完成后，简明说明发现、影响和下一步选项。"),
+    ("builtin-process-services", "进程与服务管理", "查询、定位和管理 Windows 进程与服务，操作前核实目标。", "操作前优先查询进程或服务状态，并使用 PID、完整服务名或路径确认目标，避免仅凭模糊名称结束进程。停止服务、结束进程或修改启动类型前说明影响并按安全流程取得确认。执行后重新查询状态验证结果；不要触碰系统关键进程或安全软件，除非用户明确要求且风险已说明。"),
+    ("builtin-environment-path", "环境变量与 PATH", "安全查看和修改用户级或系统级环境变量，保留原有值。", "修改前读取变量当前值并确认作用域。PATH 变更只做精确的单项添加或删除，保留其余顺序和内容，避免覆盖整个变量；区分用户级和机器级。机器级修改仅在确有必要时请求提权。执行后重新读取并核对变更，不要声称变更已对现有进程生效。"),
+    ("builtin-registry", "注册表维护", "先检查目标键值，谨慎执行最小范围的注册表变更。", "先确认 hive、键路径、值名称和类型，并读取现状。写入或删除前说明影响；删除键值时只处理明确指定的值，避免递归删除整个键。需要时先导出目标键备份。完成后重新读取验证。HKLM 等机器范围操作只在必要时请求提权。"),
+    ("builtin-network", "网络故障排查", "按由浅入深的顺序诊断 Windows 网络与连接问题。", "先确认用户遇到的现象、影响范围和最近变更。从只读步骤开始：检查网卡状态、IP 配置、DNS 解析、路由和目标连通性，逐步定位故障层级。不要一开始就重置网络、刷新配置或更改防火墙；可能中断连接的操作先说明影响并取得确认。每一步解释证据，并在修复后复测原始问题。"),
+    ("builtin-powershell", "安全 PowerShell 操作", "编写可核验、范围明确且尽量可回滚的系统管理命令。", "使用清晰的 PowerShell 命令，先检查再修改；限制路径、进程、服务和注册表操作的目标范围。避免不必要的 -Force、通配删除和递归破坏性操作。涉及文件覆盖时先确认目标并按需备份。需要管理员权限时只对确需提权的操作使用 elevated。执行后检查退出码和实际状态；不要把命令提交成功等同于目标状态已达成。"),
+];
+pub const MAX_SKILLS: usize = 50;
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -175,6 +197,16 @@ impl Db {
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS skills (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                description TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                is_builtin INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
             "#,
         )?;
         let has_title_mode = {
@@ -187,6 +219,7 @@ impl Db {
         }
         let db = Self { conn: Mutex::new(conn) };
         db.seed_defaults()?;
+        db.seed_builtin_skills()?;
         db.delete_empty_sessions()?;
         Ok(db)
     }
@@ -205,6 +238,18 @@ impl Db {
                     "deepseek-flash",
                     now_ms()
                 ],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn seed_builtin_skills(&self) -> rusqlite::Result<()> {
+        let conn = self.conn.lock().unwrap();
+        for (id, name, description, instructions) in BUILTIN_SKILLS {
+            conn.execute(
+                "INSERT OR IGNORE INTO skills (id, name, description, instructions, enabled, is_builtin, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, 1, 1, ?5, ?5)",
+                params![id, name, description, instructions, now_ms()],
             )?;
         }
         Ok(())
@@ -432,6 +477,46 @@ impl Db {
 
     pub fn clear_memories(&self) -> rusqlite::Result<usize> {
         self.conn.lock().unwrap().execute("DELETE FROM memories", [])
+    }
+
+    // ---------- skills ----------
+
+    pub fn list_skills(&self) -> rusqlite::Result<Vec<SkillItem>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT id, name, description, instructions, enabled, is_builtin, created_at, updated_at FROM skills ORDER BY is_builtin DESC, name COLLATE NOCASE")?;
+        let rows = stmt.query_map([], |r| Ok(SkillItem {
+            id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, instructions: r.get(3)?,
+            enabled: r.get(4)?, is_builtin: r.get(5)?, created_at: r.get(6)?, updated_at: r.get(7)?,
+        }))?;
+        rows.collect()
+    }
+
+    pub fn save_skill(&self, id: Option<&str>, name: &str, description: &str, instructions: &str, enabled: bool) -> rusqlite::Result<SkillItem> {
+        let now = now_ms();
+        let id = id.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO skills (id, name, description, instructions, enabled, is_builtin, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?6)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description, instructions=excluded.instructions, enabled=excluded.enabled, updated_at=excluded.updated_at
+             WHERE skills.is_builtin = 0",
+            params![id, name, description, instructions, enabled, now],
+        )?;
+        let mut stmt = conn.prepare("SELECT id, name, description, instructions, enabled, is_builtin, created_at, updated_at FROM skills WHERE id = ?1")?;
+        let skill = stmt.query_row([&id], |r| Ok(SkillItem {
+            id: r.get(0)?, name: r.get(1)?, description: r.get(2)?, instructions: r.get(3)?,
+            enabled: r.get(4)?, is_builtin: r.get(5)?, created_at: r.get(6)?, updated_at: r.get(7)?,
+        }))?;
+        Ok(skill)
+    }
+
+    pub fn delete_skill(&self, id: &str) -> rusqlite::Result<usize> {
+        self.conn.lock().unwrap().execute("DELETE FROM skills WHERE id = ?1 AND is_builtin = 0", [id])
+    }
+
+    pub fn set_skill_enabled(&self, id: &str, enabled: bool) -> rusqlite::Result<()> {
+        self.conn.lock().unwrap().execute("UPDATE skills SET enabled = ?1, updated_at = ?2 WHERE id = ?3", params![enabled, now_ms(), id])?;
+        Ok(())
     }
 
     // ---------- providers ----------

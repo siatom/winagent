@@ -44,6 +44,7 @@ export interface UiSettings {
   autoSummarize: boolean;
   longTermMemoryEnabled: boolean;
   memoryRetrievalLimit: number;
+  enabledTools: string[];
   backupDir: string;
 }
 
@@ -52,6 +53,25 @@ export interface MemoryItem {
   content: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface SkillItem {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  enabled: boolean;
+  isBuiltin: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SkillInput {
+  id?: string;
+  name: string;
+  description: string;
+  instructions: string;
+  enabled: boolean;
 }
 
 export interface Bootstrap {

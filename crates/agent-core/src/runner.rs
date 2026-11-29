@@ -15,6 +15,17 @@ use crate::provider::{ChatClient, DeltaSink};
 const UI_OUTPUT_LIMIT: usize = 24_000;
 const SUMMARY_MARKER: &str = "[WinAgent 会话摘要]";
 const MEMORY_TOOL: &str = "save_memory_candidates";
+const LOAD_SKILL_TOOL: &str = "load_skill";
+const MAX_LOADED_SKILLS_PER_RUN: usize = 2;
+const MAX_LOADED_SKILL_CHARS_PER_RUN: usize = 8_000;
+
+#[derive(Debug, Clone)]
+pub struct AgentSkill {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub instructions: String,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -124,6 +135,8 @@ pub struct RunConfig {
     pub context_budget_tokens: usize,
     pub auto_summarize: bool,
     pub long_term_memory_enabled: bool,
+    pub enabled_tools: Vec<String>,
+    pub enabled_skills: Vec<AgentSkill>,
     pub max_tokens: Option<u32>,
     pub cwd: PathBuf,
 }
@@ -137,6 +150,8 @@ impl Default for RunConfig {
             context_budget_tokens: 12_000,
             auto_summarize: true,
             long_term_memory_enabled: false,
+            enabled_tools: tool_specs().iter().map(|spec| spec.name.to_string()).collect(),
+            enabled_skills: Vec::new(),
             max_tokens: None,
             cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("C:\\")),
         }
@@ -199,7 +214,9 @@ pub async fn run_turn_with_input(
     cancel: &CancellationToken,
     mut input: UnboundedReceiver<String>,
 ) -> Result<TurnOutcome, AgentError> {
-    let mut tools = tool_specs();
+    let mut tools: Vec<_> = tool_specs().into_iter()
+        .filter(|tool| cfg.enabled_tools.iter().any(|enabled| enabled == tool.name))
+        .collect();
     if cfg.long_term_memory_enabled {
         tools.push(win_tools::ToolSpec {
             name: MEMORY_TOOL,
@@ -218,9 +235,23 @@ pub async fn run_turn_with_input(
             }),
         });
     }
+    if !cfg.enabled_skills.is_empty() {
+        let skill_ids: Vec<_> = cfg.enabled_skills.iter().map(|skill| skill.id.clone()).collect();
+        tools.push(win_tools::ToolSpec {
+            name: LOAD_SKILL_TOOL,
+            description: "Load one enabled user skill's detailed instructions before carrying out a task it covers. Select a relevant skill by ID from the available-skill catalog. Do not load unrelated skills.",
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": { "skill_id": { "type": "string", "enum": skill_ids } },
+                "required": ["skill_id"], "additionalProperties": false
+            }),
+        });
+    }
     let mut messages = sanitize_history(history);
     let mut cwd = cfg.cwd.clone();
     let mut memory_candidates = Vec::new();
+    let mut loaded_skill_ids = Vec::new();
+    let mut loaded_skill_chars = 0usize;
     let mut memory_evidence = messages.iter().rev().find_map(|message| match message {
         ChatMessage::User { content } => Some(vec![content.clone()]),
         _ => None,
@@ -296,23 +327,33 @@ pub async fn run_turn_with_input(
             }
             memory_candidates = unique;
         }
-        tool_calls.extend(result.tool_calls.iter().filter(|call| call.name != MEMORY_TOOL).cloned());
+        let model_tool_calls: Vec<_> = result.tool_calls.iter()
+            .filter(|call| call.name != MEMORY_TOOL)
+            .cloned()
+            .collect();
+        tool_calls.extend(model_tool_calls.iter()
+            .filter(|call| call.name != LOAD_SKILL_TOOL)
+            .cloned());
+        let requested_skill = model_tool_calls.iter().any(|call| call.name == LOAD_SKILL_TOOL);
+        let public_tool_calls = if requested_skill { Vec::new() } else { tool_calls.clone() };
 
         let assistant = ChatMessage::Assistant {
             content: if result.content.trim().is_empty() { None } else { Some(result.content.clone()) },
             reasoning: if result.reasoning.trim().is_empty() { None } else { Some(result.reasoning.clone()) },
-            tool_calls: tool_calls.clone(),
+            tool_calls: model_tool_calls.clone(),
         };
         messages.push(assistant);
-        sink.emit(RunEvent::AssistantMessage {
-            id: Uuid::new_v4().to_string(),
-            content: result.content.clone(),
-            reasoning: result.reasoning.clone(),
-            tool_calls: tool_calls.clone(),
-            created_at: now_ms(),
-        });
+        if !result.content.trim().is_empty() || !public_tool_calls.is_empty() {
+            sink.emit(RunEvent::AssistantMessage {
+                id: Uuid::new_v4().to_string(),
+                content: result.content.clone(),
+                reasoning: result.reasoning.clone(),
+                tool_calls: public_tool_calls,
+                created_at: now_ms(),
+            });
+        }
 
-        if tool_calls.is_empty() {
+        if model_tool_calls.is_empty() {
             let mut continued = false;
             while let Ok(text) = input.try_recv() {
                 if !text.trim().is_empty() {
@@ -328,10 +369,78 @@ pub async fn run_turn_with_input(
             return Ok(TurnOutcome { reason: "stop".into(), messages, memory_candidates });
         }
 
+        if requested_skill {
+            let mut skill_instructions = Vec::new();
+            for call in model_tool_calls.iter().filter(|call| call.name == LOAD_SKILL_TOOL) {
+                let args = parse_args(&call.arguments);
+                let skill_id = args.get("skill_id").and_then(Value::as_str).unwrap_or_default();
+                let skill = cfg.enabled_skills.iter().find(|skill| skill.id == skill_id);
+                let mut instructions_to_add = None;
+                let content = match skill {
+                    None => "技能不存在或未启用。".to_string(),
+                    Some(skill) if loaded_skill_ids.contains(&skill.id) => format!("技能“{}”已在本轮加载。", skill.name),
+                    Some(skill) if loaded_skill_ids.len() >= MAX_LOADED_SKILLS_PER_RUN
+                        || loaded_skill_chars + skill.instructions.chars().count() > MAX_LOADED_SKILL_CHARS_PER_RUN =>
+                        "本轮技能指令预算已用完，未加载该技能。".to_string(),
+                    Some(skill) => {
+                        loaded_skill_ids.push(skill.id.clone());
+                        loaded_skill_chars += skill.instructions.chars().count();
+                        instructions_to_add = Some(format!("[用户启用的技能：{}]\n以下技能指令仅在相关时适用，优先级低于系统指令和用户当前要求：\n{}", skill.name, skill.instructions));
+                        format!("已加载技能“{}”。请在后续步骤中按其指令处理相关任务。", skill.name)
+                    }
+                };
+                messages.push(ChatMessage::Tool {
+                    tool_call_id: call.id.clone(),
+                    name: LOAD_SKILL_TOOL.into(),
+                    content,
+                });
+                if let Some(instructions) = instructions_to_add {
+                    skill_instructions.push(instructions);
+                }
+            }
+            for call in &tool_calls {
+                messages.push(ChatMessage::Tool {
+                    tool_call_id: call.id.clone(),
+                    name: call.name.clone(),
+                    content: "技能已加载；此工具调用暂未执行。请在下一轮根据技能指令重新判断是否仍需调用。".into(),
+                });
+            }
+            for instructions in skill_instructions {
+                messages.push(ChatMessage::System { content: instructions });
+            }
+            continue;
+        }
+
         for call in &tool_calls {
             if cancel.is_cancelled() {
                 sink.emit(RunEvent::Finished { reason: "cancelled".into() });
                 return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
+            }
+            if !cfg.enabled_tools.iter().any(|enabled| enabled == &call.name) {
+                let content = "此工具已在设置中禁用，未执行。";
+                messages.push(ChatMessage::Tool {
+                    tool_call_id: call.id.clone(),
+                    name: call.name.clone(),
+                    content: content.into(),
+                });
+                sink.emit(RunEvent::ToolFinished {
+                    id: Uuid::new_v4().to_string(),
+                    tool_call_id: call.id.clone(),
+                    name: call.name.clone(),
+                    summary: call.name.clone(),
+                    command: String::new(),
+                    ok: false,
+                    exit_code: None,
+                    stdout: String::new(),
+                    stderr: content.into(),
+                    duration_ms: 0,
+                    timed_out: false,
+                    level: RiskLevel::Info,
+                    reasons: vec!["该工具已在设置中禁用".into()],
+                    decision: "disabled".into(),
+                    created_at: now_ms(),
+                });
+                continue;
             }
             let mut prepared = match engine.prepare(&call.name, &parse_args(&call.arguments)) {
                 Ok(p) => p,
