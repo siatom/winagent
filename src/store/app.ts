@@ -86,7 +86,7 @@ function draftSession(providers: Provider[]): Session {
   };
 }
 
-const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.3, backupDir: "" };
+const emptySettings: UiSettings = { language: "zh-CN", theme: "dark", maxConcurrentChats: 3, maxTurns: 12, temperature: 0.2, backupDir: "" };
 
 export const useApp = create<AppStore>((set, get) => ({
   sessionStates: {},

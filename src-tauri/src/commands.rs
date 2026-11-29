@@ -58,7 +58,7 @@ pub struct UiSettings {
 
 impl Default for UiSettings {
     fn default() -> Self {
-        Self { language: "zh-CN".into(), theme: "dark".into(), max_concurrent_chats: 3, max_turns: 12, temperature: 0.3, backup_dir: default_cwd().join("Documents").join("WinAgent").display().to_string() }
+        Self { language: "zh-CN".into(), theme: "dark".into(), max_concurrent_chats: 3, max_turns: 12, temperature: 0.2, backup_dir: default_cwd().join("Documents").join("WinAgent").display().to_string() }
     }
 }
 
