@@ -3,8 +3,17 @@ Set-StrictMode -Version Latest
 
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    if (Get-Process -Name 'winagent' -ErrorAction SilentlyContinue) {
-        throw 'Close WinAgent before building and installing the local version.'
+    $runningApps = @(Get-Process -Name 'winagent' -ErrorAction SilentlyContinue)
+    foreach ($app in $runningApps) {
+        Write-Host "Requesting WinAgent to close (PID $($app.Id))..."
+        if (-not $app.CloseMainWindow()) {
+            throw "Could not close WinAgent (PID $($app.Id)). Close it manually and retry."
+        }
+    }
+    foreach ($app in $runningApps) {
+        if (-not $app.WaitForExit(15000)) {
+            throw "WinAgent (PID $($app.Id)) did not close within 15 seconds. Close it manually and retry."
+        }
     }
 
     $metadataJson = & cargo metadata --no-deps --format-version 1

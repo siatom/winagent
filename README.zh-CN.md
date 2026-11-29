@@ -73,7 +73,7 @@ pnpm build:local
 pnpm install:local
 ```
 
-请先关闭 WinAgent。命令会构建新的安装包并等待安装完成；构建失败时跳过安装，同时支持自定义 Cargo target 目录。`pnpm build` 仍然只构建前端。
+如果 WinAgent 正在运行，命令会先请求应用正常关闭，并等待最多 15 秒；无法关闭时会报错并跳过安装。随后构建新的安装包并等待安装完成；构建失败时跳过安装，同时支持自定义 Cargo target 目录。`pnpm build` 仍然只构建前端。
 
 验证改动：
 

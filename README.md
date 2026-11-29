@@ -73,7 +73,7 @@ Build and silently install the local version:
 pnpm install:local
 ```
 
-Close WinAgent first. The command builds a fresh installer and waits for installation to finish; build failures skip installation. It also supports a custom Cargo target directory. `pnpm build` remains the frontend-only build.
+If WinAgent is running, the command requests a graceful shutdown and waits up to 15 seconds; if it cannot close, installation is skipped with an error. It then builds a fresh installer and waits for installation to finish; build failures skip installation. It also supports a custom Cargo target directory. `pnpm build` remains the frontend-only build.
 
 Validate changes:
 
