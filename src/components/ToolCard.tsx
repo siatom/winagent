@@ -49,8 +49,8 @@ function Section({ label, value, tone }: { label: string; value: string; tone?: 
       <div className="mb-1 text-[10.5px] font-medium uppercase tracking-wider text-dim">{label}</div>
       <pre
         className={cn(
-          "max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-line bg-[#0b0e14] px-2.5 py-2 font-mono text-[12px] leading-relaxed",
-          tone === "error" ? "text-[#ff8b8b]" : "text-[#c8d3e6]",
+          "max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded-[8px] border border-line bg-[var(--code-bg)] px-2.5 py-2 font-mono text-[12px] leading-relaxed",
+          tone === "error" ? "text-[var(--code-error)]" : "text-[var(--code-fg)]",
         )}
       >
         {value}

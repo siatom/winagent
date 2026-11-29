@@ -44,31 +44,46 @@
   --warn: #f2b544;
   --danger: #ff6f6f;
   --critical: #ff3d6e;
+  --code-bg: #0b0e14;
+  --code-fg: #c8d3e6;
+  --code-error: #ff8b8b;
+  --overlay: rgb(0 0 0 / 0.55);
+  --shadow-control: 0 10px 40px -24px rgb(0 0 0 / 0.8);
+  --shadow-accent: 0 6px 20px -8px rgb(109 140 255 / 0.8);
   --shadow-panel: 0 24px 80px -24px rgb(0 0 0 / 0.75);
   --grid: rgb(255 255 255 / 0.025);
 }
 
 [data-theme="light"] {
-  --canvas: #f6f7fb;
+  color-scheme: light;
+  --canvas: #f3f5f9;
   --surface: #ffffff;
-  --surface-2: #f1f3f8;
-  --surface-3: #e9ecf3;
-  --line: #e3e7f0;
-  --line-strong: #d2d8e4;
-  --fg: #14181f;
-  --muted: #5c6678;
-  --dim: #8a94a6;
-  --accent: #3f63e8;
-  --selected-bg: #dce6ff;
-  --selected-fg: #203d88;
-  --selected-border: #4263ce;
-  --ok: #0f9d6b;
-  --warn: #a86c00;
-  --danger: #d63b3b;
-  --critical: #c9184a;
-  --shadow-panel: 0 24px 70px -28px rgb(20 30 60 / 0.28);
-  --grid: rgb(0 0 0 / 0.025);
+  --surface-2: #f7f8fb;
+  --surface-3: #edf0f5;
+  --line: #e1e5ec;
+  --line-strong: #cbd2dd;
+  --fg: #202633;
+  --muted: #525d6e;
+  --dim: #687487;
+  --accent: #3859c7;
+  --selected-bg: #e8edfb;
+  --selected-fg: #263f8d;
+  --selected-border: #91a6e8;
+  --ok: #087a53;
+  --warn: #885600;
+  --danger: #bd3030;
+  --critical: #a91643;
+  --code-bg: #f4f6fa;
+  --code-fg: #344155;
+  --code-error: #a92332;
+  --overlay: rgb(26 35 52 / 0.36);
+  --shadow-panel: 0 20px 60px -30px rgb(30 45 70 / 0.24), 0 4px 16px -8px rgb(30 45 70 / 0.12);
+  --shadow-control: 0 8px 28px -20px rgb(30 45 70 / 0.3);
+  --shadow-accent: 0 5px 16px -8px rgb(56 89 199 / 0.48);
+  --grid: rgb(37 55 88 / 0.025);
 }
+
+:root { color-scheme: dark; }
 
 * {
   border-color: var(--line);
@@ -88,6 +103,10 @@ body {
   background: var(--canvas);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+
+.dialog-overlay {
+  background: var(--overlay);
 }
 
 ::selection {
@@ -142,6 +161,7 @@ button:disabled {
 
 /* App background texture */
 .app-bg {
+  background-color: var(--canvas);
   background-image:
     radial-gradient(1200px 600px at 15% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
     linear-gradient(to bottom, transparent, transparent);
@@ -212,10 +232,21 @@ button:disabled {
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: #0b0e14;
+  background: var(--code-bg);
+  color: var(--code-fg);
   overflow: auto;
   max-height: 460px;
 }
+.md pre .hljs { background: transparent; color: var(--code-fg); }
+[data-theme="light"] .md pre .hljs-keyword,
+[data-theme="light"] .md pre .hljs-selector-tag,
+[data-theme="light"] .md pre .hljs-literal,
+[data-theme="light"] .md pre .hljs-name { color: #8a3ca0; }
+[data-theme="light"] .md pre .hljs-string,
+[data-theme="light"] .md pre .hljs-attr { color: #28734e; }
+[data-theme="light"] .md pre .hljs-number,
+[data-theme="light"] .md pre .hljs-symbol { color: #965b16; }
+[data-theme="light"] .md pre .hljs-comment { color: #687487; }
 .md pre code {
   padding: 0;
   border: 0;

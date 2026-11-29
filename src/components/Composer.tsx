@@ -61,7 +61,7 @@ export function Composer({ onOpenSettings }: { onOpenSettings: () => void }) {
           </button>
         )}
 
-        <div className="rounded-[14px] border border-line-strong bg-surface-2 shadow-[0_10px_40px_-24px_rgba(0,0,0,0.8)] transition-colors focus-within:border-accent/50">
+        <div className="rounded-[14px] border border-line-strong bg-surface-2 shadow-[var(--shadow-control)] transition-colors focus-within:border-accent/50">
           <textarea
             ref={ref}
             value={value}

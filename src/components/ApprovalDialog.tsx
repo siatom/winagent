@@ -27,7 +27,7 @@ export function ApprovalDialog() {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[3px] data-[state=open]:animate-[fade-up_0.15s_ease-out]" />
+        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-50 backdrop-blur-[3px] data-[state=open]:animate-[fade-up_0.15s_ease-out]" />
         <Dialog.Content
           className="fixed left-1/2 top-1/2 z-50 w-[min(640px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[16px] border border-line-strong bg-surface shadow-[var(--shadow-panel)] outline-none animate-fade-up"
           onEscapeKeyDown={() => {
@@ -62,7 +62,7 @@ export function ApprovalDialog() {
                     <Terminal size={11} />
                     {t("即将执行的命令")}
                   </div>
-                  <pre className="max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded-[10px] border border-line bg-[#0b0e14] px-3 py-2.5 font-mono text-[12px] leading-relaxed text-[#c8d3e6]">
+                  <pre className="max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded-[10px] border border-line bg-[var(--code-bg)] px-3 py-2.5 font-mono text-[12px] leading-relaxed text-[var(--code-fg)]">
                     {current.command}
                   </pre>
                 </div>

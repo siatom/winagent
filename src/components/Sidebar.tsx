@@ -30,7 +30,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="flex w-[268px] shrink-0 flex-col border-r border-line bg-surface/60">
+    <aside className="flex w-[268px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="flex items-center gap-2 px-3 pb-2 pt-3">
         <button
           onClick={() => void createSession()}

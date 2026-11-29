@@ -71,7 +71,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const empty = messages.length === 0 && !streaming;
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-5">
         <h2 className="truncate text-[13.5px] font-medium text-fg">{session && !session.id.startsWith("draft-") ? session.title : t("新会话")}</h2>
         <span className="hidden text-[11px] text-dim md:inline">
