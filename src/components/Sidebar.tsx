@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { Check, Pencil, Plus, Search, Settings2, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useApp, isDraftSession } from "../store/app";
 import { cn, formatTime } from "../lib/utils";
 import { Logo } from "./Logo";
 
-export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function Sidebar() {
   const { t } = useTranslation();
   const sessions = useApp((s) => s.sessions);
   const activeId = useApp((s) => s.activeSessionId);
@@ -163,15 +163,7 @@ export function Sidebar({ onOpenSettings }: { onOpenSettings: () => void }) {
       </div>
 
       <div className="border-t border-line p-2.5">
-        <button
-          onClick={onOpenSettings}
-          className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-        >
-          <Settings2 size={15} />
-          {t("设置")}
-          <span className="ml-auto text-[10.5px] text-dim">Ctrl+,</span>
-        </button>
-        <div className="mt-2 flex items-center gap-2 px-2.5 pb-1">
+        <div className="flex items-center gap-2 px-2.5 pb-1">
           <Logo size={16} className="opacity-80" />
           <span className="text-[10.5px] text-dim">{t("本机 Windows 超级管理员")}</span>
         </div>

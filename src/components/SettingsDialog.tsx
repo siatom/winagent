@@ -47,7 +47,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             {(
               [
                 { id: "models", label: t("模型"), icon: Cpu },
-                { id: "conversation", label: t("对话管理"), icon: MessageSquare },
+                { id: "conversation", label: t("对话"), icon: MessageSquare },
                 { id: "tools", label: t("settings.tools.nav"), icon: Wrench },
                 { id: "skills", label: t("settings.skills.nav"), icon: Sparkles },
                 { id: "general", label: t("通用"), icon: SlidersHorizontal },
@@ -73,7 +73,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
               <Dialog.Title className="text-[13.5px] font-medium text-fg">
-                {tab === "models" ? t("模型") : tab === "conversation" ? t("对话管理") : tab === "tools" ? t("settings.tools.title") : tab === "skills" ? t("settings.skills.title") : tab === "general" ? t("通用设置") : t("关于")}
+                {tab === "models" ? t("模型") : tab === "conversation" ? t("对话") : tab === "tools" ? t("settings.tools.title") : tab === "skills" ? t("settings.skills.title") : tab === "general" ? t("通用设置") : t("关于")}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button className="grid h-7 w-7 place-items-center rounded-md text-dim hover:bg-surface-3 hover:text-fg">

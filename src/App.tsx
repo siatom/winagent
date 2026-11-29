@@ -77,7 +77,7 @@ export default function App() {
     <div className="app-bg flex h-screen flex-col overflow-hidden">
       <TitleBar onOpenSettings={openSettings} />
       <div className="flex min-h-0 flex-1">
-        <Sidebar onOpenSettings={openSettings} />
+        <Sidebar />
         <main className="flex min-w-0 flex-1 flex-col">
           <ChatView onOpenSettings={openSettings} />
           <Composer onOpenSettings={openSettings} />
