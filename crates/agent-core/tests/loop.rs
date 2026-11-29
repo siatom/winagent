@@ -124,6 +124,8 @@ async fn full_tool_loop() {
         model: "deepseek-flash".into(),
         max_turns: 4,
         temperature: 0.3,
+        context_budget_tokens: 12_000,
+        auto_summarize: true,
         max_tokens: None,
         cwd: std::env::temp_dir(),
     };

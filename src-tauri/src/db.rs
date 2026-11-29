@@ -96,9 +96,20 @@ pub struct MessageDto {
     pub created_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryItem {
+    pub id: String,
+    pub content: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
 pub struct Db {
     conn: Mutex<Connection>,
 }
+
+const MAX_MEMORIES: usize = 500;
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -157,6 +168,12 @@ impl Db {
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS memories (
+                id TEXT PRIMARY KEY,
+                content TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
             );
             "#,
         )?;
@@ -367,6 +384,56 @@ impl Db {
         )
     }
 
+    // ---------- long-term memories ----------
+
+    pub fn list_memories(&self) -> rusqlite::Result<Vec<MemoryItem>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT id, content, created_at, updated_at FROM memories ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], |r| Ok(MemoryItem {
+            id: r.get(0)?, content: r.get(1)?, created_at: r.get(2)?, updated_at: r.get(3)?,
+        }))?;
+        rows.collect()
+    }
+
+    pub fn relevant_memories(&self, query: &str, limit: usize) -> rusqlite::Result<Vec<MemoryItem>> {
+        let mut memories = self.list_memories()?;
+        let terms = memory_terms(query);
+        memories.sort_by_key(|item| {
+            let content = item.content.to_lowercase();
+            let score = terms.iter().filter(|term| content.contains(term.as_str())).count();
+            (std::cmp::Reverse(score), std::cmp::Reverse(item.updated_at))
+        });
+        memories.retain(|item| {
+            let content = item.content.to_lowercase();
+            terms.iter().any(|term| content.contains(term.as_str()))
+        });
+        memories.truncate(limit);
+        Ok(memories)
+    }
+
+    pub fn upsert_memory(&self, content: &str) -> rusqlite::Result<()> {
+        let now = now_ms();
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO memories (id, content, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
+             ON CONFLICT(content) DO UPDATE SET updated_at = excluded.updated_at",
+            params![uuid::Uuid::new_v4().to_string(), content, now],
+        )?;
+        self.conn.lock().unwrap().execute(
+            "DELETE FROM memories WHERE id IN (SELECT id FROM memories ORDER BY updated_at DESC LIMIT -1 OFFSET ?1)",
+            [MAX_MEMORIES as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_memory(&self, id: &str) -> rusqlite::Result<()> {
+        self.conn.lock().unwrap().execute("DELETE FROM memories WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn clear_memories(&self) -> rusqlite::Result<usize> {
+        self.conn.lock().unwrap().execute("DELETE FROM memories", [])
+    }
+
     // ---------- providers ----------
 
     pub fn list_providers(&self) -> rusqlite::Result<Vec<Provider>> {
@@ -489,4 +556,21 @@ impl Db {
         )?;
         Ok(())
     }
+}
+
+fn memory_terms(text: &str) -> std::collections::BTreeSet<String> {
+    let mut terms = std::collections::BTreeSet::new();
+    let lower = text.to_lowercase();
+    terms.extend(lower.split(|ch: char| !ch.is_ascii_alphanumeric()).filter(|term| term.len() > 1).map(str::to_string));
+    let chars: Vec<char> = text.chars().filter(|ch| !ch.is_ascii_whitespace()).collect();
+    for pair in chars.windows(2) {
+        if pair.iter().all(|ch| is_cjk(*ch)) {
+            terms.insert(pair.iter().copied().collect());
+        }
+    }
+    terms
+}
+
+fn is_cjk(ch: char) -> bool {
+    matches!(ch as u32, 0x3400..=0x9fff | 0xf900..=0xfaff | 0x3040..=0x30ff | 0xac00..=0xd7af)
 }

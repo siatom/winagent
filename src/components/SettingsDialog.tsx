@@ -2,10 +2,12 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Dialog } from "radix-ui";
 import {
+  Brain,
   Check,
   Cpu,
   Info,
   Loader2,
+  MessageSquare,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -15,11 +17,12 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "../store/app";
-import type { Provider } from "../lib/types";
+import { api } from "../lib/ipc";
+import type { MemoryItem, Provider } from "../lib/types";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
 
-type Tab = "models" | "general" | "about";
+type Tab = "models" | "conversation" | "general" | "about";
 
 const inputClass =
   "h-9 w-full rounded-[8px] border border-line bg-surface-2 px-2.5 text-[13px] text-fg outline-none transition-colors placeholder:text-dim focus:border-accent/60";
@@ -42,6 +45,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             {(
               [
                 { id: "models", label: t("模型"), icon: Cpu },
+                { id: "conversation", label: t("对话管理"), icon: MessageSquare },
                 { id: "general", label: t("通用"), icon: SlidersHorizontal },
                 { id: "about", label: t("关于"), icon: Info },
               ] as const
@@ -65,7 +69,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
               <Dialog.Title className="text-[13.5px] font-medium text-fg">
-                {tab === "models" ? t("模型") : tab === "general" ? t("通用设置") : t("关于")}
+                {tab === "models" ? t("模型") : tab === "conversation" ? t("对话管理") : tab === "general" ? t("通用设置") : t("关于")}
               </Dialog.Title>
               <Dialog.Close asChild>
                 <button className="grid h-7 w-7 place-items-center rounded-md text-dim hover:bg-surface-3 hover:text-fg">
@@ -75,6 +79,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               {tab === "models" && <ModelsTab />}
+              {tab === "conversation" && <ConversationTab />}
               {tab === "general" && <GeneralTab />}
               {tab === "about" && <AboutTab />}
             </div>
@@ -153,6 +158,144 @@ function ModelsTab() {
 
       <ProviderForm key={editing ?? "new"} provider={current} isNew={editing === "new"} onSaved={(id) => setEditing(id)} />
     </div>
+  );
+}
+
+function ConversationTab() {
+  const { t } = useTranslation();
+  const settings = useApp((s) => s.settings);
+  const update = useApp((s) => s.updateSettings);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const refreshMemories = async () => {
+    try {
+      setMemories(await api.listMemories());
+      setMemoryError(null);
+    } catch (e) {
+      setMemoryError(String(e));
+    }
+  };
+  useEffect(() => {
+    void api.listMemories().then(setMemories).catch((e) => setMemoryError(String(e)));
+  }, []);
+
+  const removeMemory = async (id: string) => {
+    try {
+      await api.deleteMemory(id);
+      await refreshMemories();
+    } catch (e) {
+      setMemoryError(String(e));
+    }
+  };
+  const clearMemories = async () => {
+    if (!window.confirm(t("确定清空所有长期记忆吗？此操作无法撤销。"))) return;
+    setBusy(true);
+    try {
+      await api.clearMemories();
+      await refreshMemories();
+    } catch (e) {
+      setMemoryError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <section className="space-y-4 rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-fg"><MessageSquare size={14} className="text-accent" />{t("对话")}</div>
+        <div>
+          <label className={labelClass} htmlFor="conversation-concurrency">{t("同时运行对话上限")}</label>
+          <select id="conversation-concurrency" className={cn(inputClass, "max-w-[240px]")}
+            value={settings.maxConcurrentChats}
+            onChange={(e) => void update({ maxConcurrentChats: Number(e.target.value) })}>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+          <p className="mt-1 text-[10.5px] text-dim">{t("切换会话后任务会继续运行。降低上限不会中断正在运行的对话。")}</p>
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <label className={labelClass} htmlFor="conversation-max-turns">{t("单轮最多工具调用轮数")}</label>
+            <span className="text-[12px] font-mono text-accent">{settings.maxTurns}</span>
+          </div>
+          <input id="conversation-max-turns" type="range" min={1} max={30} value={settings.maxTurns}
+            onChange={(e) => void update({ maxTurns: Number(e.target.value) })} className="w-full accent-[var(--accent)]" />
+          <div className="mt-1 text-[10.5px] text-dim">{t("达到上限后会停下，等待你继续发消息。")}</div>
+        </div>
+        <ToggleSetting checked={settings.autoTitle} onChange={(autoTitle) => void update({ autoTitle })}
+          title={t("自动生成新会话标题")} description={t("首次成功回复后，使用当前模型生成会话标题。")} />
+      </section>
+
+      <section className="space-y-4 rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-fg"><SlidersHorizontal size={14} className="text-accent" />{t("上下文")}</div>
+        <div>
+          <label className={labelClass} htmlFor="context-budget">{t("上下文预算")}</label>
+          <select id="context-budget" className={cn(inputClass, "max-w-[240px]")}
+            value={settings.contextBudgetTokens}
+            onChange={(e) => void update({ contextBudgetTokens: Number(e.target.value) })}>
+            {[4000, 8000, 12000, 16000, 24000].map((n) => <option key={n} value={n}>{n.toLocaleString()} tokens</option>)}
+          </select>
+          <p className="mt-1 text-[10.5px] text-dim">{t("这是供应商无关的估算值，会为工具定义和模型回复预留空间；超限时只裁剪本次请求上下文，不删除会话记录。")}</p>
+        </div>
+        <ToggleSetting checked={settings.autoSummarize} onChange={(autoSummarize) => void update({ autoSummarize })}
+          title={t("超限时自动摘要旧对话")} description={t("开启后会调用当前模型压缩较早对话；关闭后直接裁剪较早轮次。摘要只用于模型上下文，不改写历史记录。")} />
+      </section>
+
+      <section className="space-y-4 rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-center gap-2 text-[12px] font-medium text-fg"><Brain size={14} className="text-accent" />{t("长期记忆")}</div>
+        <ToggleSetting checked={settings.longTermMemoryEnabled}
+          onChange={(longTermMemoryEnabled) => void update({ longTermMemoryEnabled })}
+          title={t("启用长期记忆")}
+          description={t("开启后，每轮成功完成时会额外调用当前模型，从本轮对话提取可复用偏好和稳定信息并保存在本机。相关记忆会加入后续模型请求；最多保留 500 条。关闭后停止提取和注入，但不会删除已有记忆。")}
+        />
+        {settings.longTermMemoryEnabled && (
+          <div>
+            <label className={labelClass} htmlFor="memory-retrieval-limit">{t("每次注入记忆条数")}</label>
+            <select id="memory-retrieval-limit" className={cn(inputClass, "max-w-[240px]")}
+              value={settings.memoryRetrievalLimit}
+              onChange={(e) => void update({ memoryRetrievalLimit: Number(e.target.value) })}>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="rounded-[8px] border border-line bg-surface px-3 py-2.5">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="text-[11.5px] font-medium text-fg">{t("已保存记忆（{{count}}）", { count: memories.length })}</div>
+            <div className="flex items-center gap-2.5">
+              <button onClick={() => void refreshMemories()} className="text-[10.5px] text-muted hover:text-fg">{t("刷新")}</button>
+              <button onClick={() => void clearMemories()} disabled={busy || memories.length === 0}
+                className="text-[10.5px] text-danger hover:underline disabled:opacity-40">{t("清空全部")}</button>
+            </div>
+          </div>
+          {memoryError && <p className="mb-2 text-[10.5px] text-danger">{memoryError}</p>}
+          {memories.length === 0 ? <p className="text-[10.5px] text-dim">{t("暂无已保存记忆。启用长期记忆后，会在成功完成对话时提取。")}</p> : (
+            <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+              {memories.map((memory) => (
+                <li key={memory.id} className="flex items-start gap-2 rounded-[6px] bg-surface-2 px-2.5 py-2">
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-muted">{memory.content}</span>
+                  <button aria-label={t("删除记忆")} title={t("删除记忆")} onClick={() => void removeMemory(memory.id)}
+                    className="shrink-0 rounded p-1 text-dim hover:bg-danger/10 hover:text-danger"><Trash2 size={12} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ToggleSetting({ checked, onChange, title, description }: { checked: boolean; onChange: (checked: boolean) => void; title: string; description: string }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[var(--accent)]" />
+      <span className="min-w-0">
+        <span className="block text-[12px] text-fg">{title}</span>
+        <span className="mt-0.5 block text-[10.5px] leading-relaxed text-dim">{description}</span>
+      </span>
+    </label>
   );
 }
 
@@ -436,32 +579,6 @@ function GeneralTab() {
           </Button>
         </div>
         <p className="mt-1 text-[10.5px] text-dim">{t("默认使用用户家目录下的 Documents\\WinAgent。修改后用于后续备份，已有文件不会自动迁移。")}</p>
-      </div>
-
-      <div>
-        <label className={labelClass} htmlFor="concurrent-chats">{t("同时运行对话上限")}</label>
-        <select id="concurrent-chats" className={cn(inputClass, "max-w-[240px]")}
-          value={settings.maxConcurrentChats}
-          onChange={(e) => void update({ maxConcurrentChats: Number(e.target.value) })}>
-          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-        <p className="mt-1 text-[10.5px] text-dim">{t("切换会话后任务会继续运行。降低上限不会中断正在运行的对话。")}</p>
-      </div>
-
-      <div>
-        <div className="flex items-baseline justify-between">
-          <div className={labelClass}>{t("单轮最多工具调用轮数")}</div>
-          <span className="text-[12px] font-mono text-accent">{settings.maxTurns}</span>
-        </div>
-        <input
-          type="range"
-          min={1}
-          max={30}
-          value={settings.maxTurns}
-          onChange={(e) => void update({ maxTurns: Number(e.target.value) })}
-          className="w-full accent-[var(--accent)]"
-        />
-        <div className="mt-1 text-[10.5px] text-dim">{t("达到上限后会停下，等待你继续发消息。")}</div>
       </div>
 
       <div className="rounded-[10px] border border-line bg-surface-2/40 p-3">

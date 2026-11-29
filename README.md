@@ -16,6 +16,7 @@ WinAgent combines a Rust execution engine, a Tauri 2 desktop shell, and a React 
 - Configure providers, endpoints, and model lists; select a model for each conversation.
 - Generate a short title in the background after a new conversation's first successful reply using its current model (one additional model request). Manual names and existing history titles are preserved; failed attempts keep the temporary title and retry after a later reply.
 - Save conversations and tool records in SQLite, and API keys through Windows Credential Manager.
+- Optional long-term memory extracts reusable information after each completed turn, stores up to 500 items locally, and retrieves relevant items for future model requests. Memories can be reviewed and deleted in Conversation Management settings.
 - Run a single desktop instance; repeated launches focus the existing window.
 
 The interface and built-in system prompt currently use Simplified Chinese.
@@ -95,6 +96,7 @@ Built-in tools are `run_powershell`, `process`, `env_var`, `registry`, and `syst
 
 - Conversations, provider settings, and tool records: `%APPDATA%\com.winagent.desktop\winagent.db`.
 - API keys: Windows Credential Manager, service name `winagent`. Saved keys are not stored in SQLite or returned to the frontend.
+- Long-term memories (when enabled): stored in the same SQLite database. Memory extraction and retrieved items are sent to the configured model endpoint.
 - Temporary execution files: `runs/` beside the database; each run's directory is cleaned up after execution.
 - Conversation context and tool results are sent to your configured model endpoint. Model inference is local only when you configure a local endpoint.
 

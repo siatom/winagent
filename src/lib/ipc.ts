@@ -3,6 +3,7 @@ import type {
   ApprovalRequest,
   Bootstrap,
   Message,
+  MemoryItem,
   Provider,
   ProviderInput,
   RunEvent,
@@ -27,6 +28,9 @@ export const api = {
     invoke<string[]>("fetch_models", { providerId, apiKey, baseUrl }),
 
   saveSettings: (settings: UiSettings) => invoke<void>("save_settings", { settings }),
+  listMemories: () => invoke<MemoryItem[]>("list_memories"),
+  deleteMemory: (id: string) => invoke<void>("delete_memory", { id }),
+  clearMemories: () => invoke<number>("clear_memories"),
 
   sendMessage: (sessionId: string, text: string, channel: Channel<RunEvent>) =>
     invoke<string>("send_message", { sessionId, text, channel }),
