@@ -84,7 +84,7 @@ cargo test -p agent-core -p win-tools
 
 ## Project structure
 
-- `crates/agent-core/`: model API client, streaming, tool loop, approvals, and context trimming.
+- `crates/agent-core/`: model API client, streaming, tool loop, approvals, and context management (turn-group trimming and compaction of older history when over budget).
 - `crates/win-tools/`: PowerShell runner, Windows tools, and risk classification.
 - `src-tauri/`: Tauri shell, SQLite, credentials, approval broker, and IPC.
 - `src/`: React 19, TypeScript, and Tailwind CSS 4 interface.
