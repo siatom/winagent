@@ -88,6 +88,8 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 function ModelsTab() {
   const { t } = useTranslation();
   const providers = useApp((s) => s.providers);
+  const settings = useApp((s) => s.settings);
+  const updateSettings = useApp((s) => s.updateSettings);
   const [editing, setEditing] = useState<string | null>(providers[0]?.id ?? "new");
   const current = providers.find((p) => p.id === editing) ?? null;
 
@@ -98,7 +100,26 @@ function ModelsTab() {
   }, [providers, editing]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="rounded-[10px] border border-line bg-surface-2/40 p-4">
+        <div className="flex items-baseline justify-between">
+          <label className={labelClass} htmlFor="model-temperature">Temperature</label>
+          <span className="text-[12px] font-mono text-accent">{settings.temperature.toFixed(1)}</span>
+        </div>
+        <input
+          id="model-temperature"
+          type="range"
+          min={0}
+          max={1.5}
+          step={0.1}
+          value={settings.temperature}
+          onChange={(e) => void updateSettings({ temperature: Number(e.target.value) })}
+          className="w-full accent-[var(--accent)]"
+        />
+        <div className="mt-1 text-[10.5px] text-dim">{t("越低越稳定；系统管理场景建议 0.2 - 0.4。")}</div>
+        <div className="mt-1 text-[10.5px] text-dim">{t("该温度对所有供应商和模型生效。")}</div>
+      </div>
+
       <div className="flex flex-wrap gap-1.5">
         {providers.map((p) => (
           <button
@@ -441,23 +462,6 @@ function GeneralTab() {
           className="w-full accent-[var(--accent)]"
         />
         <div className="mt-1 text-[10.5px] text-dim">{t("达到上限后会停下，等待你继续发消息。")}</div>
-      </div>
-
-      <div>
-        <div className="flex items-baseline justify-between">
-          <div className={labelClass}>Temperature</div>
-          <span className="text-[12px] font-mono text-accent">{settings.temperature.toFixed(1)}</span>
-        </div>
-        <input
-          type="range"
-          min={0}
-          max={1.5}
-          step={0.1}
-          value={settings.temperature}
-          onChange={(e) => void update({ temperature: Number(e.target.value) })}
-          className="w-full accent-[var(--accent)]"
-        />
-        <div className="mt-1 text-[10.5px] text-dim">{t("越低越稳定；系统管理场景建议 0.2 - 0.4。")}</div>
       </div>
 
       <div className="rounded-[10px] border border-line bg-surface-2/40 p-3">
