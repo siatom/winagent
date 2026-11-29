@@ -14,6 +14,7 @@ use crate::provider::{ChatClient, DeltaSink};
 
 const UI_OUTPUT_LIMIT: usize = 24_000;
 const SUMMARY_MARKER: &str = "[WinAgent 会话摘要]";
+const MEMORY_TOOL: &str = "save_memory_candidates";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -122,6 +123,7 @@ pub struct RunConfig {
     pub temperature: f32,
     pub context_budget_tokens: usize,
     pub auto_summarize: bool,
+    pub long_term_memory_enabled: bool,
     pub max_tokens: Option<u32>,
     pub cwd: PathBuf,
 }
@@ -134,6 +136,7 @@ impl Default for RunConfig {
             temperature: 0.2,
             context_budget_tokens: 12_000,
             auto_summarize: true,
+            long_term_memory_enabled: false,
             max_tokens: None,
             cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("C:\\")),
         }
@@ -164,6 +167,7 @@ impl DeltaSink for SilentDelta {
 pub struct TurnOutcome {
     pub reason: String,
     pub messages: Vec<ChatMessage>,
+    pub memory_candidates: Vec<String>,
 }
 
 /// Run the tool-calling loop until the model stops, the turn budget is exhausted,
@@ -195,19 +199,45 @@ pub async fn run_turn_with_input(
     cancel: &CancellationToken,
     mut input: UnboundedReceiver<String>,
 ) -> Result<TurnOutcome, AgentError> {
-    let tools = tool_specs();
+    let mut tools = tool_specs();
+    if cfg.long_term_memory_enabled {
+        tools.push(win_tools::ToolSpec {
+            name: MEMORY_TOOL,
+            description: "Save at most two exceptionally useful, durable facts explicitly stated by the user for future conversations. For every fact, provide a short exact quote from the user's message as evidence. Use only for stable preferences, recurring environment facts, or lasting constraints. Never save ordinary task details, guesses, temporary state, credentials, or sensitive personal information. It is normal and preferred to save nothing.",
+            parameters: serde_json::json!({
+                "type": "object",
+                "properties": { "memories": { "type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "content": { "type": "string", "minLength": 8, "maxLength": 180 },
+                        "evidence": { "type": "string", "minLength": 6 }
+                    },
+                    "required": ["content", "evidence"], "additionalProperties": false
+                }, "maxItems": 2 } },
+                "required": ["memories"], "additionalProperties": false
+            }),
+        });
+    }
     let mut messages = sanitize_history(history);
     let mut cwd = cfg.cwd.clone();
+    let mut memory_candidates = Vec::new();
+    let mut memory_evidence = messages.iter().rev().find_map(|message| match message {
+        ChatMessage::User { content } => Some(vec![content.clone()]),
+        _ => None,
+    }).unwrap_or_default();
 
     sink.emit(RunEvent::RunStarted { run_id: run_id.to_string() });
 
     for turn in 1..=cfg.max_turns {
         while let Ok(text) = input.try_recv() {
-            if !text.trim().is_empty() { messages.push(ChatMessage::User { content: text }); }
+            if !text.trim().is_empty() {
+                memory_evidence.push(text.clone());
+                messages.push(ChatMessage::User { content: text });
+            }
         }
         if cancel.is_cancelled() {
             sink.emit(RunEvent::Finished { reason: "cancelled".into() });
-            return Ok(TurnOutcome { reason: "cancelled".into(), messages });
+            return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
         }
         sink.emit(RunEvent::TurnStarted { turn });
 
@@ -218,7 +248,7 @@ pub async fn run_turn_with_input(
         };
         if compaction_cancelled {
             sink.emit(RunEvent::Finished { reason: "cancelled".into() });
-            return Ok(TurnOutcome { reason: "cancelled".into(), messages });
+            return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
         }
 
         let delta_sink = SinkDelta { sink };
@@ -235,7 +265,7 @@ pub async fn run_turn_with_input(
             biased;
             _ = cancel.cancelled() => {
                 sink.emit(RunEvent::Finished { reason: "cancelled".into() });
-                return Ok(TurnOutcome { reason: "cancelled".into(), messages });
+                return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
             }
             r = request => {
                 match r {
@@ -248,36 +278,60 @@ pub async fn run_turn_with_input(
             }
         };
 
+        let mut tool_calls = Vec::new();
+        if cfg.long_term_memory_enabled {
+            let has_answer_or_real_tool = !result.content.trim().is_empty()
+                || result.tool_calls.iter().any(|call| call.name != MEMORY_TOOL);
+            for call in result.tool_calls.iter().filter(|call| call.name == MEMORY_TOOL) {
+                if has_answer_or_real_tool {
+                    memory_candidates.extend(parse_memory_candidates(&call.arguments, &memory_evidence));
+                }
+            }
+            let mut unique = Vec::new();
+            for candidate in memory_candidates.drain(..) {
+                if !unique.iter().any(|existing: &String| existing.eq_ignore_ascii_case(&candidate)) {
+                    unique.push(candidate);
+                }
+                if unique.len() == 2 { break; }
+            }
+            memory_candidates = unique;
+        }
+        tool_calls.extend(result.tool_calls.iter().filter(|call| call.name != MEMORY_TOOL).cloned());
+
         let assistant = ChatMessage::Assistant {
             content: if result.content.trim().is_empty() { None } else { Some(result.content.clone()) },
             reasoning: if result.reasoning.trim().is_empty() { None } else { Some(result.reasoning.clone()) },
-            tool_calls: result.tool_calls.clone(),
+            tool_calls: tool_calls.clone(),
         };
         messages.push(assistant);
         sink.emit(RunEvent::AssistantMessage {
             id: Uuid::new_v4().to_string(),
             content: result.content.clone(),
             reasoning: result.reasoning.clone(),
-            tool_calls: result.tool_calls.clone(),
+            tool_calls: tool_calls.clone(),
             created_at: now_ms(),
         });
 
-        if result.tool_calls.is_empty() {
+        if tool_calls.is_empty() {
             let mut continued = false;
             while let Ok(text) = input.try_recv() {
-                if !text.trim().is_empty() { messages.push(ChatMessage::User { content: text }); continued = true; }
+                if !text.trim().is_empty() {
+                    memory_evidence.push(text.clone());
+                    messages.push(ChatMessage::User { content: text });
+                    continued = true;
+                }
             }
             if continued {
                 continue;
             }
             sink.emit(RunEvent::Finished { reason: "stop".into() });
-            return Ok(TurnOutcome { reason: "stop".into(), messages });
+            return Ok(TurnOutcome { reason: "stop".into(), messages, memory_candidates });
         }
 
-        for call in &result.tool_calls {
+        for call in &tool_calls {
             if cancel.is_cancelled() {
                 sink.emit(RunEvent::Finished { reason: "cancelled".into() });
-                return Ok(TurnOutcome { reason: "cancelled".into(), messages });
+                return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
             }
             let mut prepared = match engine.prepare(&call.name, &parse_args(&call.arguments)) {
                 Ok(p) => p,
@@ -317,13 +371,30 @@ pub async fn run_turn_with_input(
 
             if cancel.is_cancelled() {
                 sink.emit(RunEvent::Finished { reason: "cancelled".into() });
-                return Ok(TurnOutcome { reason: "cancelled".into(), messages });
+                return Ok(TurnOutcome { reason: "cancelled".into(), messages, memory_candidates });
             }
         }
     }
 
     sink.emit(RunEvent::Finished { reason: "max_turns".into() });
-    Ok(TurnOutcome { reason: "max_turns".into(), messages })
+    Ok(TurnOutcome { reason: "max_turns".into(), messages, memory_candidates })
+}
+
+fn parse_memory_candidates(arguments: &str, user_evidence: &[String]) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<Value>(arguments) else { return Vec::new() };
+    let Some(items) = value.get("memories").and_then(Value::as_array) else { return Vec::new() };
+    items.iter().filter_map(|item| {
+        let content = item.get("content")?.as_str()?.trim();
+        let evidence = item.get("evidence")?.as_str()?.trim();
+        if evidence.chars().count() < 6 || !user_evidence.iter().any(|message| message.contains(evidence)) {
+            return None;
+        }
+        let lower = content.to_lowercase();
+        let sensitive = ["password", "secret", "api key", "api_key", "access token", "credential", "bearer ", "sk-", "ghp_", "密码", "密钥", "令牌", "凭据"]
+            .iter().any(|needle| lower.contains(needle));
+        let chars = content.chars().count();
+        if (8..=180).contains(&chars) && !sensitive { Some(content.to_string()) } else { None }
+    }).take(2).collect()
 }
 
 async fn compact_context(

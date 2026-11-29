@@ -126,6 +126,7 @@ async fn full_tool_loop() {
         temperature: 0.3,
         context_budget_tokens: 12_000,
         auto_summarize: true,
+        long_term_memory_enabled: false,
         max_tokens: None,
         cwd: std::env::temp_dir(),
     };

@@ -81,7 +81,7 @@
   "开启后会调用当前模型压缩较早对话；关闭后直接裁剪较早轮次。摘要只用于模型上下文，不改写历史记录。": "When enabled, the current model compacts older messages. When disabled, older turns are trimmed directly. Summaries only affect model context and do not rewrite history.",
   "长期记忆": "Long-term memory",
   "启用长期记忆": "Enable long-term memory",
-  "开启后，每轮成功完成时会额外调用当前模型，从本轮对话提取可复用偏好和稳定信息并保存在本机。相关记忆会加入后续模型请求；最多保留 500 条。关闭后停止提取和注入，但不会删除已有记忆。": "When enabled, an extra request to the current model extracts reusable preferences and stable facts from each completed turn and saves them locally. Relevant memories are included in future requests. Up to 500 are kept. Turning this off stops extraction and injection but keeps saved memories.",
+  "开启后，模型会在正常对话回复时判断是否出现值得长期保留的信息；只有明确表达、稳定且对未来对话有帮助的偏好或事实才会保存，每轮最多 2 条，也可以一条不存。记忆保存在本机，并会按相关性加入后续模型请求；最多保留 500 条。关闭后停止记忆判断和注入，但不会删除已有记忆。": "When enabled, the model checks during its normal reply for information worth remembering. Only explicit, stable preferences or facts useful in future conversations are saved; at most two per turn, and saving none is expected. Memories stay local and are added to later requests when relevant. Up to 500 are kept. Turning this off stops memory consideration and injection but keeps saved memories.",
   "每次注入记忆条数": "Memories to include per request",
   "已保存记忆（{{count}}）": "Saved memories ({{count}})",
   "刷新": "Refresh",

@@ -248,7 +248,7 @@ function ConversationTab() {
         <ToggleSetting checked={settings.longTermMemoryEnabled}
           onChange={(longTermMemoryEnabled) => void update({ longTermMemoryEnabled })}
           title={t("启用长期记忆")}
-          description={t("开启后，每轮成功完成时会额外调用当前模型，从本轮对话提取可复用偏好和稳定信息并保存在本机。相关记忆会加入后续模型请求；最多保留 500 条。关闭后停止提取和注入，但不会删除已有记忆。")}
+          description={t("开启后，模型会在正常对话回复时判断是否出现值得长期保留的信息；只有明确表达、稳定且对未来对话有帮助的偏好或事实才会保存，每轮最多 2 条，也可以一条不存。记忆保存在本机，并会按相关性加入后续模型请求；最多保留 500 条。关闭后停止记忆判断和注入，但不会删除已有记忆。")}
         />
         {settings.longTermMemoryEnabled && (
           <div>
