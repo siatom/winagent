@@ -2,7 +2,6 @@ mod approval;
 mod commands;
 mod db;
 mod migration;
-mod memories;
 mod secrets;
 mod state;
 mod titles;
