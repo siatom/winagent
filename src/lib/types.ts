@@ -39,7 +39,19 @@ export interface UiSettings {
   maxConcurrentChats: number;
   maxTurns: number;
   temperature: number;
+  autoTitle: boolean;
+  contextBudgetTokens: number;
+  autoSummarize: boolean;
+  longTermMemoryEnabled: boolean;
+  memoryRetrievalLimit: number;
   backupDir: string;
+}
+
+export interface MemoryItem {
+  id: string;
+  content: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface Bootstrap {

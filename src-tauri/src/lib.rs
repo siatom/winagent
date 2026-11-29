@@ -2,6 +2,7 @@ mod approval;
 mod commands;
 mod db;
 mod migration;
+mod memories;
 mod secrets;
 mod state;
 mod titles;
@@ -37,6 +38,9 @@ pub fn run() {
             commands::set_default_provider,
             commands::fetch_models,
             commands::save_settings,
+            commands::list_memories,
+            commands::delete_memory,
+            commands::clear_memories,
             commands::send_message,
             commands::send_follow_up,
             commands::cancel_run,
