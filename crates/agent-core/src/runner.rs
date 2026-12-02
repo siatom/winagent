@@ -649,7 +649,7 @@ async fn execute_and_record(
             .decide(ApprovalRequest {
                 id: Uuid::new_v4().to_string(),
                 tool_call_id: call.id.clone(),
-                tool: prepared.tool.clone(),
+                tool: call.name.clone(),
                 summary: prepared.summary.clone(),
                 command: prepared.script.clone(),
                 elevated: prepared.elevated,

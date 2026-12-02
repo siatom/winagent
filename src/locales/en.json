@@ -28,6 +28,8 @@
   "命令会在本机真实执行": "Commands run on this PC",
   "危险操作会先向你确认": "Risky operations require confirmation",
   "复制": "Copy",
+  "复制代码": "Copy code",
+  "复制 Markdown": "Copy Markdown",
   "思考过程": "Reasoning",
   "正在处理": "Working",
   "（正在调用工具…）": "(Calling tools…)",
