@@ -1,9 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
-import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Search, Shield, ShieldCheck, Trash2, X } from "lucide-react";
 import { useApp, isDraftSession } from "../store/app";
 import { cn, formatTime } from "../lib/utils";
-import { Logo } from "./Logo";
 
 export function Sidebar() {
   const { t } = useTranslation();
@@ -14,6 +13,7 @@ export function Sidebar() {
   const selectSession = useApp((s) => s.selectSession);
   const renameSession = useApp((s) => s.renameSession);
   const deleteSession = useApp((s) => s.deleteSession);
+  const elevated = useApp((s) => s.app?.elevated ?? false);
 
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -163,9 +163,16 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-line p-2.5">
-        <div className="flex items-center gap-2 px-2.5 pb-1">
-          <Logo size={16} className="opacity-80" />
-          <span className="text-[10.5px] text-dim">{t("本机 Windows 超级管理员")}</span>
+        <div
+          className={cn(
+            "flex items-center gap-2 rounded-[8px] px-2.5 py-2",
+            elevated ? "bg-ok/10 text-ok" : "bg-surface-2 text-muted",
+          )}
+          title={elevated ? t("当前以管理员权限运行") : t("当前为标准权限，需要时会对单条命令请求 UAC 提权")}
+        >
+          {elevated ? <ShieldCheck size={14} /> : <Shield size={14} />}
+          <span className="text-[11.5px] font-medium">{elevated ? t("管理员") : t("标准权限")}</span>
+          {!elevated && <span className="ml-auto text-[10px] text-dim">UAC</span>}
         </div>
       </div>
     </aside>

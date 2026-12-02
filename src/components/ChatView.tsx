@@ -232,6 +232,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                   ? streamModelCall
                   : Math.max(0, ...interaction.replies.map((message) => message.modelCall ?? 0));
                 const toolCalls = interaction.replies.reduce((total, message) => total + (message.toolCalls?.length ?? 0), 0);
+                const skillCalls = interaction.replies.filter((message) => message.content.startsWith("skill-loaded:")).length;
                 const completed = !hasLiveContent;
                 const hasToolActivity = interaction.replies.some((message) => message.role === "tool" || (message.toolCalls?.length ?? 0) > 0);
                 const finalResponseStarted = isCurrent && hasToolActivity && (
@@ -242,7 +243,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                 const durationMs = interaction.user && interaction.replies.length > 0
                   ? Math.max(0, completedAt - interaction.user.createdAt)
                   : null;
-                const showSummary = completed && (totalUsage.totalTokens > 0 || modelCalls > 0 || toolCalls > 0 || durationMs != null);
+                const showSummary = completed && (totalUsage.totalTokens > 0 || modelCalls > 0 || toolCalls > 0 || skillCalls > 0 || durationMs != null);
                 return (
                   <div key={interaction.user?.id ?? interaction.replies[0]?.id ?? index} className="space-y-3">
                     {interaction.user && <MessageItem message={interaction.user} />}
@@ -269,6 +270,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                               {durationMs != null && <span>{t("执行耗时")} <strong className="font-mono font-medium text-muted">{formatDuration(durationMs)}</strong></span>}
                               {modelCalls > 0 && <span>{t("模型调用次数", { count: modelCalls })}</span>}
                               {toolCalls > 0 && <span>{t("工具调用次数", { count: toolCalls })}</span>}
+                              {skillCalls > 0 && <span>{t("技能调用次数", { count: skillCalls })}</span>}
                               {totalUsage.totalTokens > 0 && <TokenUsageControl usage={totalUsage} summary />}
                             </div>
                           )}
