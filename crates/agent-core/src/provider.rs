@@ -58,7 +58,12 @@ impl ChatClient {
     }
 
     fn endpoint(&self, path: &str) -> String {
-        if self.base_url.ends_with("/v1") {
+        // Providers may expose an OpenAI-compatible API under a custom versioned
+        // prefix (for example Volcengine Ark Agent Plan's `/api/plan/v3`).
+        if ["/v1", "/api/v3", "/api/plan/v3"]
+            .iter()
+            .any(|suffix| self.base_url.ends_with(suffix))
+        {
             format!("{}/{}", self.base_url, path)
         } else {
             format!("{}/v1/{}", self.base_url, path)
@@ -330,5 +335,15 @@ mod tests {
         assert_eq!(c.endpoint("chat/completions"), "https://api.deepseek.com/v1/chat/completions");
         let c = ChatClient::new("http://localhost:11434/v1", "k").unwrap();
         assert_eq!(c.endpoint("chat/completions"), "http://localhost:11434/v1/chat/completions");
+    }
+
+    #[test]
+    fn endpoint_preserves_volcengine_ark_api_prefixes() {
+        let client = ChatClient::new("https://ark.cn-beijing.volces.com/api/plan/v3", "k").unwrap();
+        assert_eq!(client.endpoint("chat/completions"), "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions");
+        assert_eq!(client.endpoint("models"), "https://ark.cn-beijing.volces.com/api/plan/v3/models");
+
+        let client = ChatClient::new("https://ark.cn-beijing.volces.com/api/v3", "k").unwrap();
+        assert_eq!(client.endpoint("chat/completions"), "https://ark.cn-beijing.volces.com/api/v3/chat/completions");
     }
 }

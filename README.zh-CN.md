@@ -34,7 +34,7 @@ WinAgent 由 Rust 执行引擎、Tauri 2 桌面外壳和 React 界面组成。�
 
 端点和模型需要支持流式 Chat Completions 和 function/tool calling。实际兼容性取决于供应商和模型。
 
-Base URL 填写到主机地址或 `/v1`，不要填写完整的 `/chat/completions` 地址；客户端会在缺少 `/v1` 时自动追加。本地 HTTP 端点，例如 `http://localhost:1234/v1`，在服务端允许无认证访问时可不填 API Key。
+Base URL 填写到主机地址或供应商 API 前缀，不要填写完整的 `/chat/completions` 地址；客户端会在缺少 `/v1` 时自动追加。火山方舟 Agent Plan 请填写 `https://ark.cn-beijing.volces.com/api/plan/v3`，使用 Agent Plan 专属 API Key 和支持的模型（例如 `ark-code-latest`）。本地 HTTP 端点，例如 `http://localhost:1234/v1`，在服务端允许无认证访问时可不填 API Key。
 
 ## 权限与审批
 

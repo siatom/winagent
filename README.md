@@ -34,7 +34,7 @@ Switch between Simplified Chinese and English in **Settings → General → Inte
 
 The endpoint and model must support streaming Chat Completions and function/tool calling. Actual compatibility depends on the provider and model.
 
-Enter a base address ending at the host or `/v1`, rather than a full `/chat/completions` URL. The client appends `/v1` when absent. Local HTTP endpoints such as `http://localhost:1234/v1` can use an empty API key if the server allows unauthenticated requests.
+Enter a base address ending at the host or the provider's API prefix, rather than a full `/chat/completions` URL. The client appends `/v1` when absent. For Volcengine Ark Agent Plan, use `https://ark.cn-beijing.volces.com/api/plan/v3`, its dedicated Agent Plan API key, and a supported model such as `ark-code-latest`. Local HTTP endpoints such as `http://localhost:1234/v1` can use an empty API key if the server allows unauthenticated requests.
 
 ## Permissions and approvals
 
