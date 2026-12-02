@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrainCircuit, ChevronRight } from "lucide-react";
 import type { Message } from "../lib/types";
 import { cn, formatTime } from "../lib/utils";
@@ -10,9 +10,12 @@ import { TOOL_LABELS } from "../lib/types";
 import { useApp } from "../store/app";
 import { TokenUsageControl } from "./TokenUsageControl";
 
-export function ReasoningBlock({ text, live }: { text: string; live?: boolean }) {
+export function ReasoningBlock({ text, live, completed }: { text: string; live?: boolean; completed?: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (completed) setOpen(false);
+  }, [completed]);
   return (
     <div className="mb-2 overflow-hidden rounded-[10px] border border-line bg-surface-2/40">
       <button
@@ -20,7 +23,7 @@ export function ReasoningBlock({ text, live }: { text: string; live?: boolean })
         className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] text-dim transition-colors hover:text-muted"
       >
         <BrainCircuit size={12} className={cn(live && "text-accent")} />
-        {t("思考过程")}{live && <span className="pulse-dot h-1 w-1 rounded-full bg-accent" />}
+        {t(live ? "思考中…" : "思考过程")}{live && <span className="pulse-dot h-1 w-1 rounded-full bg-accent" />}
         <ChevronRight size={12} className={cn("ml-auto transition-transform", open && "rotate-90")} />
       </button>
       {open && (
@@ -66,7 +69,7 @@ export function StreamingMessage({ text, reasoning, modelCall, grouped = false }
   );
 }
 
-export function MessageItem({ message, grouped = false }: { message: Message; grouped?: boolean }) {
+export function MessageItem({ message, grouped = false, completed = false, expandExecution = false, hideReasoning = false }: { message: Message; grouped?: boolean; completed?: boolean; expandExecution?: boolean; hideReasoning?: boolean }) {
   const { t } = useTranslation();
   const showToolCallNotices = useApp((s) => s.settings.showToolCallNotices);
   const showSkillCallNotices = useApp((s) => s.settings.showSkillCallNotices);
@@ -83,7 +86,7 @@ export function MessageItem({ message, grouped = false }: { message: Message; gr
   if (message.role === "tool") {
     return (
       <div className={grouped ? "" : "pl-[34px]"}>
-        <ToolCard name={message.name ?? "tool"} meta={message.meta ?? undefined} />
+        <ToolCard name={message.name ?? "tool"} meta={message.meta ?? undefined} completed={completed} forceOpen={expandExecution} />
       </div>
     );
   }
@@ -92,7 +95,7 @@ export function MessageItem({ message, grouped = false }: { message: Message; gr
 
   const content = (
     <>
-      {message.reasoning && <ReasoningBlock text={message.reasoning} />}
+      {!hideReasoning && message.reasoning && <ReasoningBlock text={message.reasoning} completed={completed} />}
       {showToolCallNotices && message.toolCalls && message.toolCalls.length > 0 && (
         <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted">
           <span>{t("调用工具")}</span>

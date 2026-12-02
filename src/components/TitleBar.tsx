@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Settings2, Shield, ShieldCheck, Square, X } from "lucide-react";
+import { Minus, Moon, Settings2, Square, Sun, X } from "lucide-react";
 import { useApp } from "../store/app";
 import { cn } from "../lib/utils";
 import { Logo } from "./Logo";
@@ -9,6 +9,8 @@ import { Logo } from "./Logo";
 export function TitleBar({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { t } = useTranslation();
   const app = useApp((s) => s.app);
+  const theme = useApp((s) => s.settings.theme);
+  const updateSettings = useApp((s) => s.updateSettings);
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -53,20 +55,15 @@ export function TitleBar({ onOpenSettings }: { onOpenSettings: () => void }) {
 
       <div className="flex-1" data-tauri-drag-region />
 
-      <div
-        className={cn(
-          "no-drag flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px]",
-          app?.elevated
-            ? "border-ok/30 bg-ok/10 text-ok"
-            : "border-line bg-surface-2 text-muted",
-        )}
-        title={app?.elevated ? t("当前以管理员权限运行") : t("当前为标准权限，需要时会对单条命令请求 UAC 提权")}
-      >
-        {app?.elevated ? <ShieldCheck size={13} /> : <Shield size={13} />}
-        {app?.elevated ? t("管理员") : t("标准权限")}
-      </div>
-
       <div className="no-drag flex items-center gap-0.5">
+        <button
+          onClick={() => void updateSettings({ theme: theme === "light" ? "dark" : "light" })}
+          className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-fg"
+          title={theme === "light" ? t("切换到深色主题") : t("切换到浅色主题")}
+          aria-label={theme === "light" ? t("切换到深色主题") : t("切换到浅色主题")}
+        >
+          {theme === "light" ? <Moon size={15} /> : <Sun size={15} />}
+        </button>
         <button
           onClick={onOpenSettings}
           className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-fg"

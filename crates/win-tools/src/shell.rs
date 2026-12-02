@@ -18,6 +18,7 @@ $ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+try { if ($PSStyle) { $PSStyle.OutputRendering = 'Ansi' } } catch {}
 "#;
 
 #[derive(Debug, Error)]

@@ -20,6 +20,7 @@ pub fn tool_specs() -> Vec<ToolSpec> {
                 "type": "object",
                 "properties": {
                     "script": { "type": "string", "description": "要执行的 PowerShell 脚本，可多行。不要包含 ``` 代码块标记。" },
+                    "summary": { "type": "string", "description": "按脚本实际目的写一个简短中文标题，概括要检查或执行的操作，不要照抄第一行命令。" },
                     "cwd": { "type": "string", "description": "工作目录，例如 D:\\\\projects。省略则沿用上一次的目录。" },
                     "timeout_sec": { "type": "integer", "minimum": 1, "maximum": 1800, "description": "超时秒数，默认 120。" },
                     "elevated": { "type": "boolean", "description": "是否以管理员权限运行（会弹出 UAC）。只有在确实需要时才设为 true。" }
@@ -152,7 +153,10 @@ fn prepare_powershell(args: &Value) -> Result<Prepared, String> {
     }
     Ok(Prepared {
         tool: "run_powershell".into(),
-        summary: first_line(&script),
+        summary: str_arg(args, "summary")
+            .filter(|value| !value.trim().is_empty())
+            .map(|value| value.chars().take(32).collect())
+            .unwrap_or_else(|| summarize_powershell(&script)),
         script,
         elevated,
         cwd,
@@ -186,7 +190,7 @@ $items | Format-Table -AutoSize | Out-String -Width 240"#
                 None => "查询进程列表".into(),
             };
             Ok(Prepared {
-                tool: "process".into(),
+                tool: "run_powershell".into(),
                 summary,
                 script,
                 elevated: false,
@@ -229,7 +233,7 @@ foreach ($p in $targets) {{
             }
             risk::assess_process_target(&target, &mut risk);
             Ok(Prepared {
-                tool: "process".into(),
+                tool: "run_powershell".into(),
                 summary: format!("结束进程 {target}"),
                 script,
                 elevated,
@@ -313,7 +317,7 @@ ForEach-Object {{ '{{0}}={{1}}' -f $_.Key, $_.Value }}",
     };
 
     Ok(Prepared {
-        tool: "env_var".into(),
+        tool: "run_powershell".into(),
         summary,
         script,
         elevated,
@@ -433,7 +437,7 @@ New-ItemProperty -LiteralPath {} -Name {} -Value {} -PropertyType {} -Force | Ou
     };
 
     Ok(Prepared {
-        tool: "registry".into(),
+        tool: "run_powershell".into(),
         summary,
         script,
         elevated,
@@ -462,7 +466,7 @@ Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyCon
   "  $($_.DeviceID) 可用 $([math]::Round($_.FreeSpace/1GB,1)) GB / 总计 $([math]::Round($_.Size/1GB,1)) GB"
 }"#;
     Prepared {
-        tool: "system_info".into(),
+        tool: "run_powershell".into(),
         summary: "读取系统信息".into(),
         script: script.into(),
         elevated: false,
@@ -472,13 +476,30 @@ Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction SilentlyCon
     }
 }
 
-fn first_line(script: &str) -> String {
-    let line = script.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("PowerShell 命令");
-    if line.chars().count() > 80 {
-        format!("{}…", line.chars().take(80).collect::<String>())
+fn summarize_powershell(script: &str) -> String {
+    let lower = script.to_lowercase();
+    let summary = if lower.contains("get-childitem") || lower.contains("get-item ") || lower.contains("test-path") {
+        "检查文件和目录"
+    } else if lower.contains("icacls") || lower.contains("get-acl") {
+        "检查文件权限"
+    } else if lower.contains("get-itemproperty") {
+        "读取系统配置"
+    } else if lower.contains("get-process") || lower.contains("get-ciminstance") {
+        "查询进程和系统信息"
+    } else if lower.contains("set-itemproperty") || lower.contains("new-itemproperty") {
+        "修改系统配置"
+    } else if lower.contains("remove-item") || lower.contains("stop-process") {
+        "删除文件或停止进程"
+    } else if lower.contains("start-service") || lower.contains("stop-service") || lower.contains("restart-service") {
+        "管理 Windows 服务"
+    } else if lower.contains("get-service") {
+        "查询 Windows 服务"
+    } else if lower.contains("get-net") || lower.contains("invoke-webrequest") {
+        "查询网络状态"
     } else {
-        line.to_string()
-    }
+        "执行 PowerShell 操作"
+    };
+    summary.into()
 }
 
 fn str_arg(args: &Value, key: &str) -> Option<String> {
