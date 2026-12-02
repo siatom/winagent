@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import hljs from "highlight.js/lib/core";
 import powershell from "highlight.js/lib/languages/powershell";
 import {
@@ -186,13 +186,21 @@ export function ToolCard({
   name,
   meta,
   pending,
+  completed = false,
+  forceOpen = false,
 }: {
   name: string;
   meta?: ToolMeta;
   pending?: PendingTool;
+  completed?: boolean;
+  forceOpen?: boolean;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(!(meta?.ok ?? true));
+  const [open, setOpen] = useState(Boolean(pending) && !meta);
+  useEffect(() => {
+    if (forceOpen) setOpen(true);
+    else if (completed) setOpen(false);
+  }, [completed, forceOpen]);
   const Icon = icons[name] ?? Terminal;
   const level = meta?.level ?? pending?.level ?? "info";
   const tone = riskTone[level];

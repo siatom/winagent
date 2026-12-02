@@ -1,18 +1,116 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Sparkles } from "lucide-react";
 import { useApp } from "../store/app";
 import { Logo } from "./Logo";
-import { MessageItem, StreamingMessage } from "./MessageItem";
+import { MessageItem, ReasoningBlock, StreamingMessage } from "./MessageItem";
 import { ToolCard } from "./ToolCard";
 import { ModelPicker } from "./ModelPicker";
-import { formatTime } from "../lib/utils";
-import type { Message, TokenUsage } from "../lib/types";
+import { formatDuration, formatTime } from "../lib/utils";
+import type { Message, PendingTool, TokenUsage } from "../lib/types";
 import { TokenUsageControl } from "./TokenUsageControl";
 
 interface InteractionBlock {
   user: Message | null;
   replies: Message[];
+}
+
+function isFinalAnswer(message: Message) {
+  return message.role === "assistant"
+    && Boolean(message.content.trim())
+    && (message.toolCalls?.length ?? 0) === 0
+    && !message.content.startsWith("skill-loaded:");
+}
+
+function InteractionProcess({
+  replies,
+  pending,
+  streamReasoning,
+  completed,
+  modelCallActive,
+  finalResponseStarted,
+}: {
+  replies: Message[];
+  pending: PendingTool[];
+  streamReasoning: string;
+  completed: boolean;
+  modelCallActive: boolean;
+  finalResponseStarted: boolean;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const summaryStarted = completed || finalResponseStarted;
+  useEffect(() => {
+    if (summaryStarted) setExpanded(false);
+  }, [summaryStarted]);
+
+  let finalIndex = -1;
+  if (summaryStarted) {
+    for (let i = replies.length - 1; i >= 0; i--) {
+      if (isFinalAnswer(replies[i])) {
+        finalIndex = i;
+        break;
+      }
+    }
+  }
+  const finalAnswer = finalIndex >= 0 ? replies[finalIndex] : null;
+  const processReplies = finalIndex >= 0 ? replies.filter((_, i) => i !== finalIndex) : replies;
+  const hasLiveReasoning = modelCallActive || Boolean(streamReasoning.trim());
+  const hasProcess = processReplies.length > 0 || pending.length > 0 || hasLiveReasoning || Boolean(finalAnswer?.reasoning);
+  const latestTool = [...processReplies].reverse().find((message) => message.role === "tool" && message.meta);
+  const latestOutput = (latestTool?.meta?.stderr || latestTool?.meta?.stdout || "").trim().split(/\r?\n/, 1)[0].slice(0, 180);
+  const processContent = (
+    <div className="space-y-3">
+      {processReplies.map((message) => (
+        <MessageItem
+          key={message.id}
+          message={message}
+          grouped
+          completed={summaryStarted || message.role === "tool"}
+          expandExecution={summaryStarted && expanded}
+        />
+      ))}
+      {hasLiveReasoning && <ReasoningBlock text={streamReasoning} live={modelCallActive} />}
+      {finalAnswer?.reasoning && <ReasoningBlock text={finalAnswer.reasoning} completed={summaryStarted} />}
+      {pending.map((tool) => <ToolCard key={tool.toolCallId} name={tool.name} pending={tool} />)}
+    </div>
+  );
+
+  return (
+    <>
+      {completed && !finalAnswer && latestTool?.meta && (
+        <div className="rounded-[10px] border border-line bg-surface-2/50 px-3 py-2">
+          <div className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-dim">{t("执行结果摘要")}</div>
+          <div className="flex min-w-0 items-center gap-2 text-[12px]">
+            <span className="shrink-0 text-fg">{latestTool.meta.summary}</span>
+            <span className={latestTool.meta.ok ? "shrink-0 text-ok" : "shrink-0 text-danger"}>
+              {t(latestTool.meta.ok ? "本次操作已完成" : "本次操作未成功")}
+            </span>
+            {latestOutput && <span className="min-w-0 truncate text-muted">{latestOutput}</span>}
+          </div>
+        </div>
+      )}
+      {hasProcess && !summaryStarted && processContent}
+      {hasProcess && summaryStarted && (
+        <div className="overflow-hidden rounded-[10px] border border-line bg-surface-2/30">
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            aria-expanded={expanded}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11.5px] text-muted transition-colors hover:bg-surface-3/60 hover:text-fg"
+          >
+            <span className="font-medium">{t("执行过程")}</span>
+            <span className="text-[10px] text-dim">{t("执行步骤数", { count: processReplies.length + pending.length + Number(hasLiveReasoning) + Number(Boolean(finalAnswer?.reasoning)) })}</span>
+            <ChevronDown size={13} className={`ml-auto transition-transform ${expanded ? "rotate-180" : ""}`} />
+          </button>
+          {expanded && (
+            <div className="border-t border-line/70 px-3 py-2.5">{processContent}</div>
+          )}
+        </div>
+      )}
+      {finalAnswer && <MessageItem message={finalAnswer} grouped completed hideReasoning />}
+    </>
+  );
 }
 
 function groupMessages(messages: Message[]): InteractionBlock[] {
@@ -48,6 +146,7 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const streamText = useApp((s) => s.streamText);
   const streamReasoning = useApp((s) => s.streamReasoning);
   const streamModelCall = useApp((s) => s.streamModelCall);
+  const modelCallActive = useApp((s) => s.modelCallActive);
   const pendingTools = useApp((s) => s.pendingTools);
   const send = useApp((s) => s.send);
   const providers = useApp((s) => s.providers);
@@ -132,6 +231,18 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                 const modelCalls = isCurrent && streaming
                   ? streamModelCall
                   : Math.max(0, ...interaction.replies.map((message) => message.modelCall ?? 0));
+                const toolCalls = interaction.replies.reduce((total, message) => total + (message.toolCalls?.length ?? 0), 0);
+                const completed = !hasLiveContent;
+                const hasToolActivity = interaction.replies.some((message) => message.role === "tool" || (message.toolCalls?.length ?? 0) > 0);
+                const finalResponseStarted = isCurrent && hasToolActivity && (
+                  (streaming && pending.length === 0 && streamText.trim().length > 0)
+                  || interaction.replies.some(isFinalAnswer)
+                );
+                const completedAt = interaction.replies.reduce((latest, message) => Math.max(latest, message.createdAt), interaction.user?.createdAt ?? 0);
+                const durationMs = interaction.user && interaction.replies.length > 0
+                  ? Math.max(0, completedAt - interaction.user.createdAt)
+                  : null;
+                const showSummary = completed && (totalUsage.totalTokens > 0 || modelCalls > 0 || toolCalls > 0 || durationMs != null);
                 return (
                   <div key={interaction.user?.id ?? interaction.replies[0]?.id ?? index} className="space-y-3">
                     {interaction.user && <MessageItem message={interaction.user} />}
@@ -144,16 +255,21 @@ export function ChatView({ onOpenSettings }: { onOpenSettings: () => void }) {
                             <span>{firstReply ? formatTime(firstReply.createdAt) : t("正在处理")}</span>
                             {modelCalls > 0 && <span>{t("模型调用次数", { count: modelCalls })}</span>}
                           </div>
-                          {interaction.replies.map((message) => (
-                            <MessageItem key={message.id} message={message} grouped />
-                          ))}
-                          {isCurrent && pending.map((tool) => (
-                            <ToolCard key={tool.toolCallId} name={tool.name} pending={tool} />
-                          ))}
-                          {isCurrent && streaming && <StreamingMessage text={streamText} reasoning={streamReasoning} modelCall={streamModelCall} grouped />}
-                          {totalUsage.totalTokens > 0 && (
-                            <div className="flex justify-end border-t border-line/50 pt-2">
-                              <TokenUsageControl usage={totalUsage} summary />
+                          <InteractionProcess
+                            replies={interaction.replies}
+                            pending={isCurrent ? pending : []}
+                            streamReasoning={isCurrent ? streamReasoning : ""}
+                            completed={completed}
+                            modelCallActive={isCurrent && modelCallActive}
+                            finalResponseStarted={finalResponseStarted}
+                          />
+                          {isCurrent && streaming && <StreamingMessage text={streamText} reasoning="" modelCall={streamModelCall} grouped />}
+                          {showSummary && (
+                            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line/50 pt-2 text-[10.5px] text-dim">
+                              {durationMs != null && <span>{t("执行耗时")} <strong className="font-mono font-medium text-muted">{formatDuration(durationMs)}</strong></span>}
+                              {modelCalls > 0 && <span>{t("模型调用次数", { count: modelCalls })}</span>}
+                              {toolCalls > 0 && <span>{t("工具调用次数", { count: toolCalls })}</span>}
+                              {totalUsage.totalTokens > 0 && <TokenUsageControl usage={totalUsage} summary />}
                             </div>
                           )}
                         </div>

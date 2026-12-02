@@ -10,9 +10,9 @@ export function TokenUsageControl({ usage, summary = false }: { usage: TokenUsag
   return (
     <div className="relative inline-flex flex-col items-end">
       {summary ? (
-        <div className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent/5 px-3 py-1.5 text-[10.5px] text-muted">
+        <div className="inline-flex items-center gap-1.5 text-[10.5px] text-dim">
           <span>{t("本轮 Token 消耗")}</span>
-          <strong className="font-mono text-[11px] font-semibold text-accent">
+          <strong className="font-mono font-medium text-muted">
             {usage.totalTokens.toLocaleString()} {t("tokens")}
           </strong>
           <button
@@ -21,7 +21,7 @@ export function TokenUsageControl({ usage, summary = false }: { usage: TokenUsag
             aria-expanded={open}
             title={t("查看 Token 明细")}
             onClick={() => setOpen((value) => !value)}
-            className="ml-0.5 rounded-full p-1 text-muted transition-colors hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className="ml-0.5 rounded-full p-1 text-dim transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           >
             <Activity size={12} />
           </button>

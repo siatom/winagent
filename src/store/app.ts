@@ -27,11 +27,12 @@ interface SessionState {
   streamText: string;
   streamReasoning: string;
   streamModelCall: number;
+  modelCallActive: boolean;
   pendingTools: Record<string, PendingTool>;
   error: string | null;
 }
 
-const emptySession = (): SessionState => ({ messages: [], streaming: false, currentRunId: null, streamText: "", streamReasoning: "", streamModelCall: 0, pendingTools: {}, error: null });
+const emptySession = (): SessionState => ({ messages: [], streaming: false, currentRunId: null, streamText: "", streamReasoning: "", streamModelCall: 0, modelCallActive: false, pendingTools: {}, error: null });
 
 interface AppStore {
   sessionStates: Record<string, SessionState>;
@@ -48,6 +49,7 @@ interface AppStore {
   streamText: string;
   streamReasoning: string;
   streamModelCall: number;
+  modelCallActive: boolean;
   pendingTools: Record<string, PendingTool>;
   approvals: ApprovalRequest[];
   error: string | null;
@@ -105,6 +107,7 @@ export const useApp = create<AppStore>((set, get) => ({
   streamText: "",
   streamReasoning: "",
   streamModelCall: 0,
+  modelCallActive: false,
   pendingTools: {},
   approvals: [],
   error: null,
@@ -252,12 +255,12 @@ export const useApp = create<AppStore>((set, get) => ({
         }));
         runSession = saved.id;
       } catch (e) {
-        update({ streaming: false, error: String(e) });
+        update({ streaming: false, modelCallActive: false, error: String(e) });
         return;
       }
     }
     update({
-      streaming: true, streamText: "", streamReasoning: "", streamModelCall: 0, pendingTools: {}, error: null,
+      streaming: true, streamText: "", streamReasoning: "", streamModelCall: 0, modelCallActive: false, pendingTools: {}, error: null,
       messages: [...(get().sessionStates[runSession]?.messages ?? get().messages), {
         id: `local-${crypto.randomUUID()}`, sessionId: runSession, role: "user", content: text,
         reasoning: null, toolCalls: null, toolCallId: null, name: null, meta: null, createdAt: Date.now(),
@@ -270,7 +273,7 @@ export const useApp = create<AppStore>((set, get) => ({
       if (channels.get(runSession) === channel && get().sessionStates[runSession]?.streaming) update({ currentRunId: runId });
     } catch (e) {
       channels.delete(runSession);
-      update({ streaming: false, error: String(e), currentRunId: null });
+      update({ streaming: false, modelCallActive: false, error: String(e), currentRunId: null });
     }
   },
 
@@ -351,13 +354,14 @@ export const useApp = create<AppStore>((set, get) => ({
         update((s) => ({ streamReasoning: s.streamReasoning + event.delta }));
         break;
       case "modelCallStarted":
-        update({ streamModelCall: event.call });
+        update({ streamModelCall: event.call, modelCallActive: true });
         break;
       case "assistantMessage":
         {
           update((s) => ({
             streamText: "",
             streamReasoning: "",
+            modelCallActive: false,
             messages: [
               ...s.messages,
               {
@@ -382,6 +386,7 @@ export const useApp = create<AppStore>((set, get) => ({
         update((s) => ({
           streamText: "",
           streamReasoning: "",
+          modelCallActive: false,
           messages: [
             ...s.messages,
             {
@@ -484,6 +489,7 @@ export const useApp = create<AppStore>((set, get) => ({
         update({
           streaming: false,
           currentRunId: null,
+          modelCallActive: false,
           error: event.message,
           pendingTools: {},
           streamText: "",
@@ -496,6 +502,7 @@ export const useApp = create<AppStore>((set, get) => ({
         update({
           streaming: false,
           currentRunId: null,
+          modelCallActive: false,
           streamText: "",
           streamReasoning: "",
           pendingTools: {},
